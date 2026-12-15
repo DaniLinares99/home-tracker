@@ -148,6 +148,16 @@
         <span>📈</span><span data-i18n="nav_investor">Modo Inversor (IRPF)</span>
       </button>
 
+      <div class="nav-separator" role="separator"></div>
+
+      <div class="nav-group-label" data-i18n="nav_account_group">Cuenta y Ayuda</div>
+      <button class="nav-btn" data-view="guia" type="button">
+        <span>📚</span><span data-i18n="nav_guide">Guía y Ayuda</span>
+      </button>
+      <button class="nav-btn" data-view="seguridad" type="button">
+        <span>🛡️</span><span data-i18n="nav_security">Seguridad</span>
+      </button>
+
       <!-- Exclusive Admin Nav (Hidden for everyone except dani.28500@hotmail.com) -->
       <div id="nav-admin-sep" class="nav-separator" style="display:none;" role="separator"></div>
       <button id="nav-admin-btn" class="nav-btn" data-view="admin" type="button" style="display:none;">
@@ -312,7 +322,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Test de Estrés de Euríbor (1,5 % – 5,0 %)</h2>
+                <h2 class="panel-title">Test de Estrés de Euríbor (1,5 % – 5,0 %) <button type="button" class="help-btn" data-help="bde" title="Ayuda sobre Semáforo BdE y Euríbor">?</button></h2>
                 <p class="panel-sub">Curva de cuota mensual y umbrales Banco de España (30 % Ámbar / 35 % Rojo).</p>
               </div>
             </div>
@@ -326,7 +336,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Impuestos y Gastos Exactos por CCAA (19 Territorios)</h2>
+                <h2 class="panel-title">Impuestos y Gastos Exactos por CCAA (19 Territorios) <button type="button" class="help-btn" data-help="ccaa" title="Ayuda sobre ITP, IVA y AJD">?</button></h2>
                 <p class="panel-sub">ITP general/reducido, IVA/IGIC/IPSI, AJD y ahorro inicial total necesario.</p>
               </div>
             </div>
@@ -404,7 +414,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Lector Privado de PDFs FEIN / FIPRE (100 % en RAM, Zero-PII)</h2>
+                <h2 class="panel-title">Lector Privado de PDFs FEIN / FIPRE (100 % en RAM, Zero-PII) <button type="button" class="help-btn" data-help="fein" title="Ayuda sobre FEIN y TAE Real">?</button></h2>
                 <p class="panel-sub">Sube tu oferta FEIN digital para pre-rellenar la comparativa sin guardar el archivo.</p>
               </div>
             </div>
@@ -459,7 +469,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Amortización Anticipada: ¿Reducir Plazo o Reducir Cuota?</h2>
+                <h2 class="panel-title">Amortización Anticipada: ¿Reducir Plazo o Reducir Cuota? <button type="button" class="help-btn" data-help="lcci" title="Ayuda sobre topes LCCI y Pre-2013">?</button></h2>
                 <p class="panel-sub">Límites legales LCCI (Ley 5/2019), deducción Pre-2013 y comparativa ¿Amortizar o Invertir?</p>
               </div>
             </div>
@@ -490,7 +500,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Simulador de Subrogación / Cambio de Banco</h2>
+                <h2 class="panel-title">Simulador de Subrogación / Cambio de Banco <button type="button" class="help-btn" data-help="subrogacion" title="Ayuda sobre subrogación">?</button></h2>
                 <p class="panel-sub">Calcula el mes exacto de break-even descontando comisión LCCI y tasación.</p>
               </div>
             </div>
@@ -514,7 +524,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Actualización Anual de Alquiler España (LAU / IRAV / IPC)</h2>
+                <h2 class="panel-title">Actualización Anual de Alquiler España (LAU / IRAV / IPC) <button type="button" class="help-btn" data-help="alquiler" title="Ayuda sobre IRAV, LAU e IRPF">?</button></h2>
                 <p class="panel-sub">Herramienta satélite gratuita · Ley 12/2023, preaviso de 1 mes y fianza legal.</p>
               </div>
             </div>
@@ -579,6 +589,164 @@
               </div>
             </form>
             <div id="investor-result" style="margin-top:1rem;"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 8: Guía Rápida y Centro de Ayuda -->
+        <section id="view-guia" class="view-section">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">📚 Guía Rápida de HomeTracker e Hipotecas en España</h2>
+                <p class="panel-sub">Respuestas claras sobre los conceptos clave para comprar vivienda, negociar tu FEIN y gestionar tu hipoteca.</p>
+              </div>
+              <button class="btn btn-primary btn-sm" type="button" id="btn-start-tour-guide">🧭 Iniciar visita guiada</button>
+            </div>
+            <div class="guide-list">
+              <details class="guide-item" id="guide-fein" open>
+                <summary>📄 ¿Qué es la FEIN y por qué importa la TAE Real con seguros?</summary>
+                <p>La <strong>FEIN</strong> (Ficha Europea de Información Normalizada) es la oferta vinculante del banco bajo la Ley 5/2019 (LCCI). Muchos bancos ofrecen un TIN bonificado bajo a cambio de contratar seguros de hogar o vida mucho más caros que en el mercado libre. En <strong>Comparador FEIN</strong> puedes subir el PDF (se procesa 100 % en memoria RAM sin guardarse), ver en €/año si cada seguro compensa y generar con IA el email exacto para negociar con tu banco.</p>
+              </details>
+              <details class="guide-item" id="guide-ccaa">
+                <summary>🏛️ Impuestos por CCAA (ITP, IVA/IGIC/IPSI y AJD): ¿cuánto ahorro necesito?</summary>
+                <p>Por norma general los bancos financian hasta el 80 % del menor valor entre tasación y compra. Por eso necesitas el <strong>20 % de entrada + entre un 8 % y un 12 % extra</strong> para impuestos y gastos formales (Notaría, Registro, Gestoría y Tasación). En segunda mano pagas <strong>ITP</strong> (entre el 4 % en País Vasco y el 10 % en Cataluña/Valencia/Galicia) y en obra nueva <strong>10 % IVA</strong> (7 % IGIC en Canarias / 10 % IPSI en Ceuta y Melilla) más <strong>AJD</strong>.</p>
+              </details>
+              <details class="guide-item" id="guide-bde">
+                <summary>🚦 Semáforo del Banco de España (30 % / 35 %) y Estrés de Euríbor</summary>
+                <p>El Banco de España recomienda que la cuota mensual de tu hipoteca no supere el <strong>30 % de tus ingresos netos</strong> (Verde). Entre el 30 % y el 35 % entra en zona de precaución (Ámbar), y por encima del 35 % supone riesgo de sobreendeudamiento (Rojo). El Test de Estrés simula cómo variaría tu cuota si el Euríbor subiera hasta el 5 %.</p>
+              </details>
+              <details class="guide-item" id="guide-lcci">
+                <summary>📉 Amortización anticipada: ¿Reducir plazo o cuota? Topes LCCI y Pre-2013</summary>
+                <p>Matemáticamente, <strong>reducir plazo</strong> ahorra siempre más intereses totales porque acorta la vida del préstamo, mientras que <strong>reducir cuota</strong> te da más liquidez mensual. La Ley 5/2019 (LCCI) limita la comisión máxima al <strong>2 %</strong> (años 1–10) y <strong>1,5 %</strong> (resto) en fijas, y al <strong>0,25 %</strong> (años 1–3) o <strong>0,15 %</strong> (años 1–5) en variables. Si firmaste antes de 2013, puedes deducirte el <strong>15 % hasta 9.040 €/año</strong> en el IRPF.</p>
+              </details>
+              <details class="guide-item" id="guide-subrogacion">
+                <summary>🔄 ¿Cuándo compensa subrogar (cambiar de banco) tu hipoteca?</summary>
+                <p>Cambiar tu hipoteca de banco tiene gastos bajos (principalmente tasación ~350 € y la posible comisión LCCI). Como regla práctica de HomeTracker, si el <strong>punto de equilibrio (break-even) es inferior a 36 meses</strong>, el cambio suele ser claramente rentable.</p>
+              </details>
+              <details class="guide-item" id="guide-alquiler">
+                <summary>🏠 Alquiler LAU / IRAV e Inversor IRPF (Art. 23 LIRPF)</summary>
+                <p>Para contratos firmados tras la Ley 12/2023 (mayo 2023), la actualización anual de la renta usa el <strong>IRAV del INE</strong> en lugar del IPC, con preaviso obligatorio de 1 mes. Si inviertes para alquilar vivienda habitual, el Art. 23 LIRPF permite deducir gastos, intereses y amortización del 3 % del valor de construcción, aplicando reducciones del <strong>50 % al 90 %</strong> sobre el rendimiento neto.</p>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 9: Seguridad y Cuenta (FiscalTracker Suite Standard) -->
+        <section id="view-seguridad" class="view-section">
+          <div id="sec-logged-out" class="panel" style="display:none;">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">🛡️ Seguridad y Cuenta Personal</h2>
+                <p class="panel-sub">Inicia sesión con Google o con tu correo verificado para gestionar tu perfil, contraseña, sesiones y derechos RGPD.</p>
+              </div>
+            </div>
+            <div class="actions-bar">
+              <button class="btn btn-primary" type="button" id="btn-sec-go-login">Iniciar Sesión / Crear Cuenta</button>
+              <button class="btn" type="button" id="btn-sec-tour-guest">🧭 Ver visita guiada</button>
+            </div>
+          </div>
+
+          <div id="sec-logged-in">
+            <div class="sec-grid">
+              <div class="panel">
+                <div class="panel-header" style="margin-bottom:0.75rem;">
+                  <div>
+                    <h2 class="panel-title">👤 Perfil y Preferencias</h2>
+                    <p class="panel-sub" id="sec-user-email">—</p>
+                  </div>
+                  <span class="badge-green" id="sec-role-badge">RLS ACTIVO</span>
+                </div>
+                <form id="form-sec-profile">
+                  <div class="field" style="margin-bottom:0.7rem;">
+                    <label for="sec-fullname">Nombre completo</label>
+                    <input id="sec-fullname" type="text" maxlength="120" placeholder="Tu nombre" />
+                  </div>
+                  <div class="field-row" style="grid-template-columns:1fr 1fr;margin-bottom:0.85rem;">
+                    <div class="field">
+                      <label for="sec-ccaa">Comunidad Autónoma habitual</label>
+                      <select id="sec-ccaa"></select>
+                    </div>
+                    <div class="field">
+                      <label for="sec-lang">Idioma preferido</label>
+                      <select id="sec-lang">
+                        <option value="es">Español (ES)</option>
+                        <option value="en">English (EN)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="actions-bar" style="margin-top:0.2rem;">
+                    <button class="btn btn-primary" type="submit">💾 Actualizar perfil</button>
+                    <button class="btn" type="button" id="btn-start-tour-sec">🧭 Ver visita guiada</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header" style="margin-bottom:0.75rem;">
+                  <div>
+                    <h2 class="panel-title">🔑 Cambiar Contraseña</h2>
+                    <p class="panel-sub">Cifrado scrypt (N=16384). Si entras solo con Google puedes dejar vacía la contraseña actual.</p>
+                  </div>
+                </div>
+                <form id="form-sec-password">
+                  <div class="field" style="margin-bottom:0.65rem;">
+                    <label for="sec-cur-pass">Contraseña actual</label>
+                    <input id="sec-cur-pass" type="password" autocomplete="current-password" placeholder="Tu contraseña actual" />
+                  </div>
+                  <div class="field" style="margin-bottom:0.65rem;">
+                    <label for="sec-new-pass">Nueva contraseña (mín. 8 caracteres)</label>
+                    <input id="sec-new-pass" type="password" autocomplete="new-password" minlength="8" required />
+                  </div>
+                  <div class="field" style="margin-bottom:0.85rem;">
+                    <label for="sec-confirm-pass">Confirmar nueva contraseña</label>
+                    <input id="sec-confirm-pass" type="password" autocomplete="new-password" minlength="8" required />
+                  </div>
+                  <div class="actions-bar" style="margin-top:0.2rem;">
+                    <button class="btn" type="submit">🔒 Actualizar contraseña</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header" style="margin-bottom:0.75rem;">
+                <div>
+                  <h2 class="panel-title">🛡️ Sesiones Activas y Privacidad Zero-PII</h2>
+                  <p class="panel-sub">Aislamiento por fila en PostgreSQL (RLS), cookies HttpOnly SameSite=Lax y lectura FEIN 100 % en RAM.</p>
+                </div>
+              </div>
+              <div class="actions-bar" style="margin-top:0;">
+                <button class="btn" type="button" id="btn-logout">🚪 Cerrar sesión actual</button>
+                <button class="btn" type="button" id="btn-logout-all">🔒 Cerrar todas las sesiones activas</button>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header" style="margin-bottom:0.5rem;">
+                <h2 class="panel-title">⚖️ Tus Derechos RGPD (Portabilidad y Derecho al Olvido)</h2>
+              </div>
+              <div class="gdpr-row">
+                <div>
+                  <h3>📥 Portabilidad de Datos (Art. 20 RGPD)</h3>
+                  <p>Descarga una copia estructurada en JSON de tu perfil, escenarios guardados, hipotecas activas y alertas IA.</p>
+                </div>
+                <button class="btn" type="button" id="btn-gdpr-export">📥 Exportar JSON (Art. 20 RGPD)</button>
+              </div>
+              <div class="gdpr-row">
+                <div>
+                  <h3 style="color:#FCA5A5;">⚠️ Derecho al Olvido (Art. 17 RGPD)</h3>
+                  <p>Elimina permanentemente tu cuenta, sesiones, hipotecas y escenarios de nuestra base de datos. Esta acción no se puede deshacer.</p>
+                </div>
+                <button class="btn btn-danger" type="button" id="btn-gdpr-delete">🗑️ Eliminar cuenta y todos mis datos</button>
+              </div>
+              <div class="gdpr-row">
+                <div>
+                  <h3>💼 Tracker FinTech Suite</h3>
+                  <p>Controla tus nóminas españolas, guardias, plan de pensiones y proyección real de IRPF con nuestra app hermana FiscalTracker.</p>
+                </div>
+                <a class="btn" href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer">FiscalTracker ↗</a>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -658,34 +826,42 @@
       <button class="sheet-item" data-sheet-view="alquiler" type="button"><span>📄 Alquiler LAU / IRAV</span><span>→</span></button>
       <button class="sheet-item" data-sheet-view="comprar_alquilar" type="button"><span>🧭 Comprar vs. Alquilar</span><span>→</span></button>
       <button class="sheet-item" data-sheet-view="inversor" type="button"><span>📈 Modo Inversor (IRPF)</span><span>→</span></button>
+      <button class="sheet-item" data-sheet-view="guia" type="button"><span>📚 Guía y Ayuda</span><span>→</span></button>
+      <button class="sheet-item" data-sheet-view="seguridad" type="button"><span>🛡️ Seguridad y Cuenta</span><span>→</span></button>
       <button class="sheet-item" id="sheet-admin-btn" data-sheet-view="admin" type="button" style="display:none;border-color:var(--border-accent);color:var(--emerald-bright);"><span>👑 Panel Admin Exclusivo</span><span>→</span></button>
       <a class="sheet-item" href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer"><span>💼 Ir a FiscalTracker</span><span>↗</span></a>
       <button class="btn" id="btn-close-sheet" type="button" style="width:100%;margin-top:0.3rem;">Cerrar</button>
     </div>
   </div>
 
-  <!-- Account & RGPD Modal -->
-  <div class="modal-backdrop" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+  <!-- Contextual Help Popover -->
+  <div class="modal-backdrop" id="help-popover" role="dialog" aria-modal="true" aria-labelledby="help-pop-title">
     <div class="modal-card">
-      <div class="panel-header" style="margin-bottom:0.75rem;">
-        <h3 class="panel-title" id="auth-modal-title">Tu Cuenta HomeTracker</h3>
-        <button class="btn btn-sm" type="button" id="btn-close-modal">✕</button>
+      <div class="panel-header" style="margin-bottom:0.65rem;">
+        <h3 class="panel-title" id="help-pop-title">Ayuda</h3>
+        <button class="btn btn-sm" type="button" id="btn-close-help">✕</button>
       </div>
-      <div id="auth-logged-out">
-        <p style="margin:0 0 1rem;color:var(--muted);font-size:0.88rem;">Inicia sesión con Google o email para guardar escenarios, activar alertas IA y sincronizar tu hipoteca viva.</p>
-        <div class="actions-bar">
-          <button class="btn btn-primary" type="button" id="btn-open-auth-screen" style="width:100%;">Ir a Iniciar Sesión / Registro</button>
-        </div>
+      <p id="help-pop-body" style="margin:0 0 1rem;color:var(--muted);font-size:0.88rem;line-height:1.55;"></p>
+      <div class="actions-bar" style="margin-top:0;">
+        <button class="btn btn-primary btn-sm" type="button" id="btn-help-open-guide">📚 Ver en la Guía completa</button>
+        <button class="btn btn-sm" type="button" id="btn-help-ok">Entendido</button>
       </div>
-      <div id="auth-logged-in" style="display:none;">
-        <p id="auth-user-email" style="margin:0 0 0.25rem;color:var(--emerald-bright);font-weight:600;"></p>
-        <p id="auth-user-role" style="margin:0 0 1rem;color:var(--muted);font-size:0.8rem;"></p>
-        <div class="actions-bar">
-          <button class="btn" type="button" id="btn-gdpr-export">📥 Exportar datos (Art. 20 RGPD)</button>
-          <button class="btn" type="button" id="btn-logout">Cerrar sesión</button>
-          <button class="btn" type="button" id="btn-logout-all">Cerrar todas las sesiones</button>
-          <button class="btn btn-danger" type="button" id="btn-gdpr-delete">🗑️ Eliminar cuenta (Art. 17 RGPD)</button>
-        </div>
+    </div>
+  </div>
+
+  <!-- Interactive Guided Tour Overlay -->
+  <div class="tour-backdrop" id="tour-overlay" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div class="tour-card">
+      <div class="tour-top">
+        <span class="tour-step-pill" id="tour-step-pill">Paso 1 de 6</span>
+        <button class="btn btn-sm" type="button" id="btn-tour-skip">Saltar tour</button>
+      </div>
+      <div class="tour-progress"><div class="tour-bar" id="tour-bar" style="width:16.6%;"></div></div>
+      <h3 class="tour-title" id="tour-title">Bienvenido a HomeTracker</h3>
+      <p class="tour-body" id="tour-body"></p>
+      <div class="tour-actions">
+        <button class="btn btn-sm" type="button" id="btn-tour-prev">← Anterior</button>
+        <button class="btn btn-primary btn-sm" type="button" id="btn-tour-next">Siguiente →</button>
       </div>
     </div>
   </div>

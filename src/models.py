@@ -699,3 +699,17 @@ class SavedScenarioOut(BaseModel):
     payload: dict[str, object]
     result: dict[str, object]
     created_at: str
+
+
+class UpdateProfileRequest(BaseModel):
+    """Update authenticated user profile preferences."""
+
+    full_name: str = Field(default="", max_length=120)
+    preferred_lang: Literal["es", "en"] = "es"
+
+
+class ChangePasswordRequest(BaseModel):
+    """Change authenticated user password."""
+
+    current_password: str = Field(default="", max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)

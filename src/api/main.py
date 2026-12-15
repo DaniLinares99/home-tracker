@@ -48,6 +48,7 @@ from src.models import (
     AdminEuriborUpdate,
     BuyVsRentRequest,
     BuyVsRentResult,
+    ChangePasswordRequest,
     EarlyAmortizationRequest,
     EarlyAmortizationResult,
     EuriborStressRequest,
@@ -77,6 +78,7 @@ from src.models import (
     SendVerificationCodeRequest,
     SubrogationRequest,
     SubrogationResult,
+    UpdateProfileRequest,
     UserProfileOut,
 )
 from src.mortgage import (
@@ -730,6 +732,56 @@ def create_app(
             samesite="lax",
         )
         return redirect
+
+    @app.patch("/api/v1/auth/profile")
+    def auth_update_profile(
+        payload: UpdateProfileRequest,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """Update authenticated user's display name and preferred language."""
+        with db.session(tenant_user_id=auth.user_id) as session:
+            user = session.execute(
+                select(UserProfile).where(UserProfile.id == auth.user_id),
+            ).scalar_one()
+            user.full_name = payload.full_name.strip()[:120]
+            user.preferred_lang = payload.preferred_lang
+            session.add(AuditLog(user_id=auth.user_id, action="update_profile", detail="ok"))
+            return {
+                "user": UserProfileOut(
+                    id=user.id,
+                    email=user.email,
+                    full_name=user.full_name,
+                    preferred_lang=user.preferred_lang,
+                    privacy_accepted=user.privacy_accepted,
+                    google_oauth_enabled=cfg.google_oauth_enabled,
+                    is_admin=auth.is_admin,
+                ).model_dump(),
+            }
+
+    @app.post("/api/v1/auth/change-password")
+    def auth_change_password(
+        payload: ChangePasswordRequest,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        """Verify current password (when set) and update to a new scrypt hash."""
+        with db.session(tenant_user_id=auth.user_id) as session:
+            user = session.execute(
+                select(UserProfile).where(UserProfile.id == auth.user_id),
+            ).scalar_one()
+            is_google_only = bool(user.google_sub) and not payload.current_password
+            if not is_google_only and not verify_password(
+                payload.current_password,
+                user.password_hash,
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="La contraseña actual no es correcta.",
+                )
+            user.password_hash = hash_password(payload.new_password)
+            session.add(AuditLog(user_id=auth.user_id, action="change_password", detail="ok"))
+        return {"updated": True}
 
     @app.get("/api/v1/auth/gdpr/export")
     def gdpr_export(

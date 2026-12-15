@@ -1035,3 +1035,216 @@ th {
     max-width: none;
   }
 }
+
+/* =========================================================================
+   Seguridad Page (FiscalTracker Standard), Guía & Contextual Help, Guided Tour
+   ========================================================================= */
+
+.sec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.sec-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+  font-size: 0.8rem;
+}
+
+.gdpr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.95rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.gdpr-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.gdpr-row:first-of-type {
+  padding-top: 0.25rem;
+}
+
+.gdpr-row h3 {
+  margin: 0 0 0.2rem;
+  font-size: 0.92rem;
+}
+
+.gdpr-row p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  max-width: 560px;
+}
+
+.help-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--border-accent);
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--emerald-bright);
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  margin-left: 0.45rem;
+  vertical-align: middle;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.help-btn:hover {
+  background: rgba(16, 185, 129, 0.25);
+  transform: scale(1.06);
+}
+
+.guide-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.guide-item {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.95rem 1.1rem;
+  transition: border-color 0.15s ease;
+}
+
+.guide-item[open] {
+  border-color: var(--border-accent);
+}
+
+.guide-item summary {
+  font-weight: 700;
+  font-size: 0.94rem;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.guide-item summary::after {
+  content: "+";
+  color: var(--emerald-bright);
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+.guide-item[open] summary::after {
+  content: "−";
+}
+
+.guide-item p {
+  margin: 0.65rem 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+/* Interactive Guided Tour Overlay */
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 10, 20, 0.72);
+  backdrop-filter: blur(5px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 120;
+}
+
+.tour-backdrop.open {
+  display: flex;
+}
+
+.tour-card {
+  width: 100%;
+  max-width: 480px;
+  background: #0F172A;
+  border: 1px solid var(--border-accent);
+  border-radius: 18px;
+  padding: 1.45rem;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+}
+
+.tour-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.tour-step-pill {
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid var(--border-accent);
+  color: var(--emerald-bright);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.tour-progress {
+  height: 5px;
+  background: rgba(148, 163, 184, 0.18);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 1.1rem;
+}
+
+.tour-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--emerald), var(--emerald-bright));
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.tour-title {
+  margin: 0 0 0.45rem;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+
+.tour-body {
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.tour-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 860px) {
+  .sec-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .gdpr-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .gdpr-row .btn {
+    width: 100%;
+  }
+}

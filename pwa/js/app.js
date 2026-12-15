@@ -18,7 +18,10 @@ const I18N = {
     nav_irav: "Alquiler LAU / IRAV",
     nav_buy_rent: "Comprar vs. Alquilar",
     nav_investor: "Modo Inversor (IRPF)",
-    btn_account: "Cuenta / RGPD",
+    nav_account_group: "Cuenta y Ayuda",
+    nav_guide: "Guía y Ayuda",
+    nav_security: "Seguridad",
+    btn_account: "Seguridad / RGPD",
     btn_login: "Entrar",
     pill_control: "Mi Hipoteca",
     pill_precompra: "Gastos 19 CCAA",
@@ -52,7 +55,10 @@ const I18N = {
     nav_irav: "Spain Rent LAU / IRAV",
     nav_buy_rent: "Buy vs. Rent",
     nav_investor: "Investor Yield (IRPF)",
-    btn_account: "Account / GDPR",
+    nav_account_group: "Account & Help",
+    nav_guide: "Guide & Help",
+    nav_security: "Security",
+    btn_account: "Security / GDPR",
     btn_login: "Sign in",
     pill_control: "My Mortgage",
     pill_precompra: "19 Regions Tax",
@@ -71,6 +77,66 @@ const I18N = {
   },
 };
 
+const HELP_TOPICS = {
+  bde: {
+    title: "🚦 Semáforo BdE (30 % / 35 %) y Estrés Euríbor",
+    body: "El Banco de España recomienda no superar el 30 % de tus ingresos netos en la cuota hipotecaria (Verde). Entre el 30 % y 35 % es zona de precaución (Ámbar) y más del 35 % es riesgo alto (Rojo). El test de estrés te muestra tu cuota si el Euríbor subiera hasta el 5 %.",
+  },
+  ccaa: {
+    title: "🏛️ Impuestos y Ahorro Inicial por CCAA",
+    body: "Además del 20 % de entrada (con LTV 80 %), debes sumar entre un 8 % y un 12 % en impuestos (ITP en segunda mano, o IVA/IGIC/IPSI + AJD en obra nueva) más gastos de notaría, registro, gestoría y tasación.",
+  },
+  fein: {
+    title: "📄 Lector FEIN en RAM y TAE Real",
+    body: "Tu PDF FEIN se lee exclusivamente en memoria RAM sin guardarse en disco y redactando cualquier dato personal (Zero-PII). Así calculamos la TAE real descontando el sobrecoste de seguros vinculados frente al mercado libre y generamos el email de negociación.",
+  },
+  lcci: {
+    title: "📉 Amortización Anticipada y Topes LCCI",
+    body: "Reducir plazo ahorra siempre más intereses totales; reducir cuota alivia tu liquidez mensual. La Ley 5/2019 (LCCI) topa la comisión máxima al 2 %/1,5 % en fijas y 0,25 %/0,15 % en variables. Si firmaste antes de 2013, puedes deducirte el 15 % hasta 9.040 €/año.",
+  },
+  subrogacion: {
+    title: "🔄 Regla de Subrogación (< 36 meses)",
+    body: "Al cambiar tu hipoteca de banco pagas principalmente la nueva tasación (~350 €) y la posible comisión LCCI. Si recuperas ese coste en menos de 36 meses gracias al ahorro mensual, la subrogación suele ser claramente rentable.",
+  },
+  alquiler: {
+    title: "🏠 Alquiler LAU / IRAV e Inversor IRPF",
+    body: "Los contratos posteriores a mayo de 2023 se actualizan con el índice IRAV del INE (preaviso de 1 mes). Para propietarios inversores, el Art. 23 LIRPF aplica reducciones del 50 % al 90 % tras deducir gastos y el 3 % de amortización.",
+  },
+};
+
+const TOUR_STEPS = [
+  {
+    view: "control",
+    title: "🛡️ 1. Centro de Control + Asistente IA",
+    body: "Aquí vigilas tu hipoteca viva: capital pendiente, semáforo del Banco de España (30 %/35 %), gráfica oficial del Euríbor (BCE) e IRAV (INE) y alertas proactivas de ahorro.",
+  },
+  {
+    view: "precompra",
+    title: "🏠 2. Pre-compra (19 CCAA) y Obra Nueva",
+    body: "Calcula al céntimo en Decimal el ITP, IVA/IGIC/IPSI, AJD y ahorro inicial exacto en las 19 comunidades autónomas, además del calendario de pagos en obra nueva sobre plano.",
+  },
+  {
+    view: "comparador",
+    title: "⚖️ 3. Lector FEIN en RAM y Negociador IA",
+    body: "Sube tu PDF FEIN sin guardarlo en el servidor (Zero-PII), compara la TAE real descontando seguros caros del banco y genera con 1 clic el email exacto para negociar mejores condiciones.",
+  },
+  {
+    view: "amortizacion",
+    title: "📉 4. Amortización LCCI y Subrogación",
+    body: "Compara reducir plazo vs. reducir cuota con los topes legales de la Ley 5/2019, deducción Pre-2013, «Amortizar vs. Invertir» y el mes exacto de break-even si cambias de banco.",
+  },
+  {
+    view: "alquiler",
+    title: "🧭 5. Calculadoras Gratuitas (LAU, Comprar vs. Alquilar e Inversor)",
+    body: "En el menú lateral (o botón «Más» en móvil) tienes también actualización de alquiler IRAV, comparativa Comprar vs. Alquilar a 30 años y rentabilidad neta inversora tras IRPF.",
+  },
+  {
+    view: "seguridad",
+    title: "📚 6. Guía Rápida y 🛡️ Seguridad RGPD",
+    body: "Tienes botones «?» de ayuda en cada sección, una Guía completa y esta pantalla de Seguridad para gestionar tu perfil, contraseña, sesiones y derechos RGPD. ¡Puedes relanzar esta visita guiada cuando quieras!",
+  },
+];
+
 const state = {
   lang: "es",
   user: null,
@@ -79,6 +145,8 @@ const state = {
   isRegisterMode: false,
   deleteConfirmArmed: false,
   adminDeleteConfirmId: null,
+  activeHelpTopic: "fein",
+  tourIndex: 0,
   lastControlSummary: "",
   lastCompareSummary: "",
   lastNegotiationEmail: "",
@@ -860,19 +928,80 @@ function updateAuthUI() {
   $("#nav-admin-sep").style.display = isAdmin ? "block" : "none";
   $("#sheet-admin-btn").style.display = isAdmin ? "flex" : "none";
 
+  const secOut = $("#sec-logged-out");
+  const secIn = $("#sec-logged-in");
+
   if (state.user) {
     $("#btn-account-top").textContent = isAdmin ? "👑 Admin" : state.user.email.split("@")[0];
-    $("#auth-logged-out").style.display = "none";
-    $("#auth-logged-in").style.display = "block";
-    $("#auth-user-email").textContent = state.user.email;
-    $("#auth-user-role").textContent = isAdmin ? "Administrador exclusivo · Tracker Suite" : "Cuenta personal protegida con RLS";
+    if (secOut) secOut.style.display = "none";
+    if (secIn) secIn.style.display = "block";
+    if ($("#sec-user-email")) $("#sec-user-email").textContent = state.user.email;
+    if ($("#sec-role-badge")) {
+      $("#sec-role-badge").textContent = isAdmin ? "ADMIN · RLS" : "RLS ACTIVO";
+    }
+    if ($("#sec-fullname")) $("#sec-fullname").value = state.user.full_name || "";
+    if ($("#sec-lang")) $("#sec-lang").value = state.user.preferred_lang || state.lang;
   } else {
     $("#btn-account-top").textContent = state.lang === "en" ? "Sign in" : "Entrar";
-    $("#auth-logged-out").style.display = "block";
-    $("#auth-logged-in").style.display = "none";
+    if (secOut) secOut.style.display = "block";
+    if (secIn) secIn.style.display = "none";
   }
 
   $("#btn-auth-google").style.display = state.googleOauthEnabled ? "flex" : "none";
+}
+
+function openHelpPopover(topicKey) {
+  const topic = HELP_TOPICS[topicKey] || HELP_TOPICS.fein;
+  state.activeHelpTopic = topicKey;
+  $("#help-pop-title").textContent = topic.title;
+  $("#help-pop-body").textContent = topic.body;
+  $("#help-popover").classList.add("open");
+}
+
+function closeHelpPopover() {
+  $("#help-popover").classList.remove("open");
+}
+
+function renderTourStep() {
+  const step = TOUR_STEPS[state.tourIndex] || TOUR_STEPS[0];
+  const total = TOUR_STEPS.length;
+  switchView(step.view);
+  $("#tour-step-pill").textContent = `Paso ${state.tourIndex + 1} de ${total}`;
+  $("#tour-bar").style.width = `${(((state.tourIndex + 1) / total) * 100).toFixed(1)}%`;
+  $("#tour-title").textContent = step.title;
+  $("#tour-body").textContent = step.body;
+  $("#btn-tour-prev").style.visibility = state.tourIndex === 0 ? "hidden" : "visible";
+  $("#btn-tour-next").textContent = state.tourIndex === total - 1 ? "¡Empezar!" : "Siguiente →";
+}
+
+function startTour() {
+  state.tourIndex = 0;
+  $("#tour-overlay").classList.add("open");
+  renderTourStep();
+}
+
+function closeTour(markDone = true) {
+  $("#tour-overlay").classList.remove("open");
+  if (markDone && state.user?.email) {
+    try {
+      localStorage.setItem(`ht_tour_done_${state.user.email}`, "1");
+    } catch {
+      // Ignore storage errors in private mode
+    }
+  }
+  switchView("control");
+}
+
+function maybeAutoStartTour() {
+  if (!state.user?.email) return;
+  try {
+    const key = `ht_tour_done_${state.user.email}`;
+    if (!localStorage.getItem(key)) {
+      startTour();
+    }
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 async function checkAuthFirst() {
@@ -892,13 +1021,15 @@ async function boot() {
   await checkAuthFirst();
   await loadMacroRates();
 
-  // Populate 19 CCAA dropdown
+  // Populate 19 CCAA dropdowns (Pre-purchase & Seguridad profile)
   try {
     const ccaaList = await apiJson("/api/v1/ccaa");
-    const select = $("#pp-ccaa");
-    select.innerHTML = ccaaList
-      .map((c) => `<option value="${c.name}"${c.name === "Madrid" ? " selected" : ""}>${c.name} (ITP ${c.itp_general_pct}%)</option>`)
+    const savedCcaa = localStorage.getItem("ht_default_ccaa") || "Madrid";
+    const optsHtml = ccaaList
+      .map((c) => `<option value="${c.name}"${c.name === savedCcaa ? " selected" : ""}>${c.name} (ITP ${c.itp_general_pct}%)</option>`)
       .join("");
+    $("#pp-ccaa").innerHTML = optsHtml;
+    if ($("#sec-ccaa")) $("#sec-ccaa").innerHTML = optsHtml;
   } catch {
     showToast("No se pudo cargar el catálogo de CCAA", true);
   }
@@ -980,11 +1111,17 @@ async function boot() {
           : {}),
       };
       const res = await apiJson(endpoint, { method: "POST", body: JSON.stringify(body) });
+      const wasRegister = state.isRegisterMode;
       state.user = res.user;
       updateAuthUI();
       showAppShell();
       await Promise.all([evaluateControlCenter(), loadSavedMortgages()]);
-      showToast("Sesión iniciada correctamente");
+      showToast(wasRegister ? "Cuenta creada correctamente" : "Sesión iniciada correctamente");
+      if (wasRegister) {
+        startTour();
+      } else {
+        maybeAutoStartTour();
+      }
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1139,25 +1276,108 @@ async function boot() {
     }
   });
 
-  // Account & RGPD Modal bindings
-  const openModal = () => $("#auth-modal").classList.add("open");
-  const closeModal = () => {
-    $("#auth-modal").classList.remove("open");
-    state.deleteConfirmArmed = false;
-  };
-  $("#btn-account-top").addEventListener("click", () => (state.user ? openModal() : showAuthScreen(false)));
-  $("#btn-auth-sidebar").addEventListener("click", () => (state.user ? openModal() : showAuthScreen(false)));
-  $("#btn-close-modal").addEventListener("click", closeModal);
-  $("#btn-open-auth-screen").addEventListener("click", () => {
-    closeModal();
-    showAuthScreen(false);
+  // Contextual Help (?) & Guided Tour bindings
+  $$("[data-help]").forEach((btn) => {
+    btn.addEventListener("click", () => openHelpPopover(btn.dataset.help));
+  });
+  $("#btn-close-help")?.addEventListener("click", closeHelpPopover);
+  $("#btn-help-ok")?.addEventListener("click", closeHelpPopover);
+  $("#help-popover")?.addEventListener("click", (e) => {
+    if (e.target === $("#help-popover")) closeHelpPopover();
+  });
+  $("#btn-help-open-guide")?.addEventListener("click", () => {
+    closeHelpPopover();
+    switchView("guia");
+    const targetDetail = $(`#guide-${state.activeHelpTopic}`);
+    if (targetDetail) {
+      targetDetail.open = true;
+      targetDetail.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  });
+
+  $("#btn-start-tour-guide")?.addEventListener("click", startTour);
+  $("#btn-start-tour-sec")?.addEventListener("click", startTour);
+  $("#btn-sec-tour-guest")?.addEventListener("click", startTour);
+  $("#btn-tour-skip")?.addEventListener("click", () => closeTour(true));
+  $("#btn-tour-prev")?.addEventListener("click", () => {
+    if (state.tourIndex > 0) {
+      state.tourIndex -= 1;
+      renderTourStep();
+    }
+  });
+  $("#btn-tour-next")?.addEventListener("click", () => {
+    if (state.tourIndex < TOUR_STEPS.length - 1) {
+      state.tourIndex += 1;
+      renderTourStep();
+    } else {
+      closeTour(true);
+      showToast("¡Visita guiada completada!");
+    }
+  });
+
+  // Seguridad & Account bindings (Full-page FiscalTracker standard)
+  $("#btn-account-top").addEventListener("click", () =>
+    state.user ? switchView("seguridad") : showAuthScreen(false)
+  );
+  $("#btn-auth-sidebar").addEventListener("click", () =>
+    state.user ? switchView("seguridad") : showAuthScreen(false)
+  );
+  $("#btn-sec-go-login")?.addEventListener("click", () => showAuthScreen(false));
+
+  $("#form-sec-profile")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const preferredLang = $("#sec-lang").value;
+      const defaultCcaa = $("#sec-ccaa").value;
+      const res = await apiJson("/api/v1/auth/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          full_name: $("#sec-fullname").value,
+          preferred_lang: preferredLang,
+        }),
+      });
+      state.user = res.user;
+      if (defaultCcaa) {
+        localStorage.setItem("ht_default_ccaa", defaultCcaa);
+        if ($("#pp-ccaa")) $("#pp-ccaa").value = defaultCcaa;
+      }
+      applyLang(preferredLang);
+      updateAuthUI();
+      showToast("Perfil y preferencias actualizados");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("#form-sec-password")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newPass = $("#sec-new-pass").value;
+    const confirmPass = $("#sec-confirm-pass").value;
+    if (newPass !== confirmPass) {
+      showToast("Las contraseñas nuevas no coinciden", true);
+      return;
+    }
+    try {
+      await apiJson("/api/v1/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: $("#sec-cur-pass").value,
+          new_password: newPass,
+        }),
+      });
+      $("#sec-cur-pass").value = "";
+      $("#sec-new-pass").value = "";
+      $("#sec-confirm-pass").value = "";
+      showToast("Contraseña actualizada correctamente");
+    } catch (err) {
+      showToast(err.message, true);
+    }
   });
 
   $("#btn-logout").addEventListener("click", async () => {
     await apiJson("/api/v1/auth/logout", { method: "POST" });
     state.user = null;
     updateAuthUI();
-    closeModal();
     showAuthScreen(false);
     showToast("Sesión cerrada");
   });
@@ -1166,7 +1386,6 @@ async function boot() {
     await apiJson("/api/v1/auth/logout-all", { method: "POST" });
     state.user = null;
     updateAuthUI();
-    closeModal();
     showAuthScreen(false);
     showToast("Todas las sesiones revocadas");
   });
@@ -1191,8 +1410,8 @@ async function boot() {
     }
     await apiJson("/api/v1/auth/gdpr/delete", { method: "DELETE" });
     state.user = null;
+    state.deleteConfirmArmed = false;
     updateAuthUI();
-    closeModal();
     showAuthScreen(false);
     showToast("Cuenta y datos eliminados permanentemente");
   });
@@ -1213,6 +1432,8 @@ async function boot() {
     await Promise.all([evaluateControlCenter(), loadSavedMortgages()]);
     if (path === "/admin" && state.user.is_admin) {
       switchView("admin");
+    } else {
+      maybeAutoStartTour();
     }
   } else if (path === "/register") {
     showAuthScreen(true);

@@ -423,3 +423,28 @@ def test_email_otp_verification_flow(
     )
     assert r_ok.status_code == 201
     assert r_ok.json()["user"]["email"] == "nuevo@example.es"
+
+    # Update profile & change password from Seguridad page
+    r_prof = client.patch(
+        "/api/v1/auth/profile",
+        headers={"Origin": ORIGIN},
+        json={"full_name": "Daniel Pro", "preferred_lang": "en"},
+    )
+    assert r_prof.status_code == 200
+    assert r_prof.json()["user"]["full_name"] == "Daniel Pro"
+    assert r_prof.json()["user"]["preferred_lang"] == "en"
+
+    r_bad_pw = client.post(
+        "/api/v1/auth/change-password",
+        headers={"Origin": ORIGIN},
+        json={"current_password": "WrongPassword!", "new_password": "NewStrongPassword123!"},
+    )
+    assert r_bad_pw.status_code == 400
+
+    r_ok_pw = client.post(
+        "/api/v1/auth/change-password",
+        headers={"Origin": ORIGIN},
+        json={"current_password": "Password123!", "new_password": "NewStrongPassword123!"},
+    )
+    assert r_ok_pw.status_code == 200
+    assert r_ok_pw.json()["updated"] is True
