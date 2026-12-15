@@ -43,4 +43,4 @@ jobs:
       - name: Security dependency audit (pip-audit)
         run: |
           pip install pip-audit
-          pip-audit -r requirements.txt --strict || true
+          pip-audit -r requirements.txt --strict

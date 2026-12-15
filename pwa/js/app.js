@@ -157,6 +157,15 @@ const state = {
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+function esc(val) {
+  return String(val ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 function fmtEur(val) {
   const num = Number(val || 0);
   return new Intl.NumberFormat(state.lang === "es" ? "es-ES" : "en-US", {
@@ -469,7 +478,7 @@ async function runNegotiatorAI() {
     const findingsHtml = (res.findings || [])
       .map(
         (f) =>
-          `<div class="alert-card ${f.severity === "high" ? "warning" : "info"}"><strong>${f.title}</strong> (${fmtEur(f.impact_eur)})<p style="margin:0.25rem 0 0;color:var(--muted);font-size:0.83rem;">${f.detail}</p></div>`
+          `<div class="alert-card ${f.severity === "high" ? "warning" : "info"}"><strong>${esc(f.title)}</strong> (${fmtEur(f.impact_eur)})<p style="margin:0.25rem 0 0;color:var(--muted);font-size:0.83rem;">${esc(f.detail)}</p></div>`
       )
       .join("");
     $("#negotiator-result").innerHTML = `
@@ -483,8 +492,8 @@ async function runNegotiatorAI() {
         </div>
         ${findingsHtml}
         <div style="background:rgba(15,23,42,0.9);border:1px solid var(--border);border-radius:10px;padding:0.9rem;margin-top:0.75rem;">
-          <div style="font-size:0.82rem;color:var(--emerald-bright);font-weight:700;margin-bottom:0.4rem;">Asunto: ${res.email_subject}</div>
-          <pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:0.84rem;color:var(--text);line-height:1.55;">${res.email_body}</pre>
+          <div style="font-size:0.82rem;color:var(--emerald-bright);font-weight:700;margin-bottom:0.4rem;">Asunto: ${esc(res.email_subject)}</div>
+          <pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:0.84rem;color:var(--text);line-height:1.55;">${esc(res.email_body)}</pre>
         </div>
         <div class="actions-bar">
           <button class="btn btn-primary btn-sm" type="button" id="btn-copy-nego-email">📋 Copiar email para el banco</button>
@@ -526,10 +535,10 @@ async function loadSavedMortgages() {
         (m) => `
       <div class="alert-card info" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
         <div>
-          <strong>${m.label}</strong> · <span class="sensitive">${fmtEur(m.current_balance)}</span> (${m.current_tin_pct} % · ${m.modality})
+          <strong>${esc(m.label)}</strong> · <span class="sensitive">${fmtEur(m.current_balance)}</span> (${esc(m.current_tin_pct)} % · ${esc(m.modality)})
         </div>
         <div style="display:flex;gap:0.4rem;">
-          <button class="btn btn-sm btn-danger" type="button" data-del-mtg="${m.mortgage_id}">Eliminar</button>
+          <button class="btn btn-sm btn-danger" type="button" data-del-mtg="${esc(m.mortgage_id)}">Eliminar</button>
         </div>
       </div>`
       )
@@ -569,10 +578,10 @@ async function loadAdminOverview() {
         ${data.users
           .map(
             (u) =>
-              `<tr><td>${u.email}${u.is_admin ? ' <span class="badge-green">ADMIN</span>' : ""}</td><td>${u.auth_method}</td><td>${u.mortgages_count}</td><td>${u.scenarios_count}</td><td>${u.created_at.slice(0, 10)}</td><td>${
+              `<tr><td>${esc(u.email)}${u.is_admin ? ' <span class="badge-green">ADMIN</span>' : ""}</td><td>${esc(u.auth_method)}</td><td>${Number(u.mortgages_count)}</td><td>${Number(u.scenarios_count)}</td><td>${esc(u.created_at.slice(0, 10))}</td><td>${
                 u.is_admin
                   ? '<span style="color:var(--muted);font-size:0.78rem;">Protegido</span>'
-                  : `<button class="btn btn-sm btn-danger" type="button" data-del-user="${u.id}" data-del-email="${u.email}">Eliminar</button>`
+                  : `<button class="btn btn-sm btn-danger" type="button" data-del-user="${esc(u.id)}" data-del-email="${esc(u.email)}">Eliminar</button>`
               }</td></tr>`
           )
           .join("")}
@@ -608,7 +617,7 @@ async function loadAdminOverview() {
         ${data.audit_logs
           .map(
             (a) =>
-              `<tr><td>${a.created_at.replace("T", " ").slice(0, 19)}</td><td><span class="badge-blue">${a.action}</span></td><td>${a.detail}</td><td>${a.user_id}</td></tr>`
+              `<tr><td>${esc(a.created_at.replace("T", " ").slice(0, 19))}</td><td><span class="badge-blue">${esc(a.action)}</span></td><td>${esc(a.detail)}</td><td>${esc(a.user_id)}</td></tr>`
           )
           .join("")}
       </tbody>
@@ -658,7 +667,7 @@ async function evaluateControlCenter() {
       .map((a) => {
         const title = state.lang === "en" ? a.title_en : a.title_es;
         const summary = state.lang === "en" ? a.summary_en : a.summary_es;
-        return `<div class="alert-card ${a.severity}"><strong>${title}</strong><p style="margin:0.35rem 0 0;color:var(--muted);font-size:0.85rem;">${summary}</p></div>`;
+        return `<div class="alert-card ${esc(a.severity)}"><strong>${esc(title)}</strong><p style="margin:0.35rem 0 0;color:var(--muted);font-size:0.85rem;">${esc(summary)}</p></div>`;
       })
       .join("");
   }
@@ -784,11 +793,11 @@ async function loadSavedScenarios() {
         (s) => `
       <div class="alert-card info" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
         <div>
-          <strong>${s.name}</strong> · <span style="color:var(--muted);font-size:0.8rem;">${s.created_at.slice(0, 10)}</span>
+          <strong>${esc(s.name)}</strong> · <span style="color:var(--muted);font-size:0.8rem;">${esc(s.created_at.slice(0, 10))}</span>
         </div>
         <div style="display:flex;gap:0.4rem;">
-          <button class="btn btn-sm" type="button" data-load-scn="${s.id}">Cargar</button>
-          <button class="btn btn-sm btn-danger" type="button" data-del-scn="${s.id}">Eliminar</button>
+          <button class="btn btn-sm" type="button" data-load-scn="${esc(s.id)}">Cargar</button>
+          <button class="btn btn-sm btn-danger" type="button" data-del-scn="${esc(s.id)}">Eliminar</button>
         </div>
       </div>`
       )
@@ -864,11 +873,11 @@ async function runCompare() {
   const verdictsHtml = (res.result_a.vinculaciones_verdicts || [])
     .map(
       (v) =>
-        `<span class="${v.worth_it ? "badge-green" : "badge-red"}" style="margin:0.2rem 0.3rem 0 0;">${v.name}: ${v.worth_it ? "Compensa" : "No compensa"} (${v.net_annual_benefit} €/año)</span>`
+        `<span class="${v.worth_it ? "badge-green" : "badge-red"}" style="margin:0.2rem 0.3rem 0 0;">${esc(v.name)}: ${v.worth_it ? "Compensa" : "No compensa"} (${esc(v.net_annual_benefit)} €/año)</span>`
     )
     .join("");
   $("#compare-result").innerHTML = `
-    <div class="alert-card info"><strong>🏆 ${res.summary}</strong>${verdictsHtml ? `<div style="margin-top:0.5rem;">${verdictsHtml}</div>` : ""}</div>
+    <div class="alert-card info"><strong>🏆 ${esc(res.summary)}</strong>${verdictsHtml ? `<div style="margin-top:0.5rem;">${verdictsHtml}</div>` : ""}</div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Métrica</th><th>Oferta A (${res.result_a.modality})</th><th>Oferta B (${res.result_b.modality})</th></tr></thead>
@@ -1173,7 +1182,7 @@ async function boot() {
     try {
       await apiJson("/api/v1/auth/send-verification-code", {
         method: "POST",
-        body: JSON.stringify({ email, preferred_lang: state.lang }),
+        body: JSON.stringify({ email, preferred_lang: state.lang, website: $("#auth-website")?.value || "" }),
       });
       showToast("Código de 6 dígitos enviado a tu correo (caduca en 15 min)");
       btn.textContent = "Reenviar";
@@ -1202,6 +1211,7 @@ async function boot() {
               preferred_lang: state.lang,
               privacy_accepted: $("#auth-rgpd").checked,
               verification_code: $("#auth-otp")?.value?.trim() || "",
+              website: $("#auth-website")?.value || "",
             }
           : {
               totp_code: $("#auth-2fa")?.value?.trim() || "",
@@ -1251,7 +1261,7 @@ async function boot() {
     try {
       await apiJson("/api/v1/auth/forgot-password", {
         method: "POST",
-        body: JSON.stringify({ email, preferred_lang: state.lang }),
+        body: JSON.stringify({ email, preferred_lang: state.lang, website: $("#forgot-website")?.value || "" }),
       });
       showToast("Si el correo está registrado, recibirás un código de 6 dígitos (15 min)");
     } catch (err) {
@@ -1410,7 +1420,7 @@ async function boot() {
       if (data.bank_detected && data.bank_detected !== "Desconocido") {
         state.detectedBankName = data.bank_detected;
       }
-      $("#fein-result").innerHTML = `<div class="alert-card info"><strong>Banco: ${data.bank_detected}</strong> · Estado: ${data.status} · TIN: ${data.tin_pct ?? "revisar"} % · TAE: ${data.tae_pct ?? "revisar"} %</div>`;
+      $("#fein-result").innerHTML = `<div class="alert-card info"><strong>Banco: ${esc(data.bank_detected)}</strong> · Estado: ${esc(data.status)} · TIN: ${esc(data.tin_pct ?? "revisar")} % · TAE: ${esc(data.tae_pct ?? "revisar")} %</div>`;
       showToast("FEIN procesado en memoria (0 bytes guardados)");
     } catch (err) {
       showToast(err.message, true);

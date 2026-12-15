@@ -84,6 +84,16 @@ def test_production_hides_docs_and_normalizes_postgres_url(tmp_path: Path) -> No
     assert prod_client.get("/openapi.json").status_code == 200  # SPA fallback, not OpenAPI JSON
     assert "openapi" not in prod_client.get("/openapi.json").text
 
+    # Production forces HTTPS on X-Forwarded-Proto: http (except /health)
+    r_http = prod_client.get(
+        "/login",
+        headers={"X-Forwarded-Proto": "http"},
+        follow_redirects=False,
+    )
+    assert r_http.status_code == 308
+    assert r_http.headers["location"].startswith("https://")
+    assert prod_client.get("/health", headers={"X-Forwarded-Proto": "http"}).status_code == 200
+
 
 def test_public_endpoints_work_without_auth(client: TestClient) -> None:
     me = client.get("/api/v1/auth/me")
@@ -379,6 +389,13 @@ def test_email_otp_verification_flow(
         return True
 
     monkeypatch.setattr("src.api.main.send_verification_otp_email", _fake_send_otp)
+
+    # Bot honeypot is rejected with 400 on public auth endpoints
+    r_bot = client.post(
+        "/api/v1/auth/send-verification-code",
+        json={"email": "bot@example.es", "website": "https://spam.invalid"},
+    )
+    assert r_bot.status_code == 400
 
     # Register without code fails
     r_missing = client.post(

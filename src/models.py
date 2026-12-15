@@ -577,6 +577,8 @@ class SendVerificationCodeRequest(BaseModel):
 
     email: EmailStr
     preferred_lang: Literal["es", "en"] = "es"
+    website: str = Field(default="", max_length=200)
+    cf_turnstile_token: str = Field(default="", max_length=2048)
 
 
 class RegisterRequest(BaseModel):
@@ -588,6 +590,8 @@ class RegisterRequest(BaseModel):
     preferred_lang: Literal["es", "en"] = "es"
     privacy_accepted: bool
     verification_code: str = Field(default="", max_length=12)
+    website: str = Field(default="", max_length=200)
+    cf_turnstile_token: str = Field(default="", max_length=2048)
 
 
 class LoginRequest(BaseModel):
@@ -722,6 +726,8 @@ class ForgotPasswordRequest(BaseModel):
 
     email: EmailStr
     preferred_lang: Literal["es", "en"] = "es"
+    website: str = Field(default="", max_length=200)
+    cf_turnstile_token: str = Field(default="", max_length=2048)
 
 
 class ResetPasswordRequest(BaseModel):

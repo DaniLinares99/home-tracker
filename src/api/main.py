@@ -214,6 +214,51 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _verify_bot_protection(
+    *,
+    honeypot_value: str,
+    turnstile_token: str,
+    ip_addr: str,
+    cfg: Settings,
+) -> None:
+    """Reject automated bot submissions via honeypot and optional Cloudflare Turnstile."""
+    if honeypot_value.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Solicitud rechazada por protección anti-bots.",
+        )
+    if cfg.turnstile_enabled:
+        if not turnstile_token.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Verificación anti-bots requerida.",
+            )
+        try:
+            with httpx.Client(timeout=5.0) as client:
+                resp = client.post(
+                    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                    data={
+                        "secret": cfg.turnstile_secret_key,
+                        "response": turnstile_token.strip(),
+                        "remoteip": ip_addr,
+                    },
+                )
+                resp.raise_for_status()
+                if not resp.json().get("success", False):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Verificación anti-bots inválida.",
+                    )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("Turnstile verification error: %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="No se pudo verificar la protección anti-bots.",
+            ) from exc
+
+
 def create_app(
     settings: Settings | None = None,
     db_manager: DatabaseManager | None = None,
@@ -246,6 +291,17 @@ def create_app(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        # Force HTTPS in production behind reverse proxy (Render/Cloudflare), excluding healthcheck
+        if (
+            cfg.is_production
+            and request.headers.get("x-forwarded-proto", "").lower() == "http"
+            and request.url.path not in ("/health", "/_stcore/health")
+        ):
+            https_url = str(request.url.replace(scheme="https"))
+            redir = RedirectResponse(url=https_url, status_code=status.HTTP_308_PERMANENT_REDIRECT)
+            _apply_security_headers(redir)
+            return redir
+
         # Strict CSRF check for cookie-authenticated mutations on /api/v1/*
         if (
             request.method in ("POST", "PUT", "PATCH", "DELETE")
@@ -322,8 +378,14 @@ def create_app(
         db: DbDep,
     ) -> dict[str, Any]:
         """Generate a 6-digit OTP, store its SHA-256 hash (15m TTL) and email via Resend."""
-        normalized_email = str(payload.email).strip().lower()
         ip_addr = _client_ip(request)
+        _verify_bot_protection(
+            honeypot_value=payload.website,
+            turnstile_token=payload.cf_turnstile_token,
+            ip_addr=ip_addr,
+            cfg=cfg,
+        )
+        normalized_email = str(payload.email).strip().lower()
         rate_hash = sha256_zero_pii(f"otp|{normalized_email}|{ip_addr}", cfg.secret_key)
         window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
 
@@ -396,12 +458,21 @@ def create_app(
         response: Response,
         db: DbDep,
     ) -> dict[str, Any]:
+        ip_addr = _client_ip(request)
+        _verify_bot_protection(
+            honeypot_value=payload.website,
+            turnstile_token=payload.cf_turnstile_token,
+            ip_addr=ip_addr,
+            cfg=cfg,
+        )
         if not payload.privacy_accepted:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Debes aceptar la Política de Privacidad (RGPD) para crear una cuenta.",
             )
         normalized_email = str(payload.email).strip().lower()
+        reg_rate_hash = sha256_zero_pii(f"reg|{ip_addr}", cfg.secret_key)
+        window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
         user_id = generate_id("usr_")
         jti = generate_id("jti_")
         now = datetime.now(UTC)
@@ -415,6 +486,18 @@ def create_app(
 
         otp_error: str | None = None
         with db.session() as session:
+            recent_regs = session.execute(
+                select(func.count(LoginAttempt.id)).where(
+                    LoginAttempt.subject_hash == reg_rate_hash,
+                    LoginAttempt.attempted_at >= window_start,
+                ),
+            ).scalar_one()
+            if recent_regs >= 10:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Demasiados registros recientes desde esta red. Espera unos minutos.",
+                )
+            session.add(LoginAttempt(subject_hash=reg_rate_hash, succeeded=True))
             existing = session.execute(
                 select(UserProfile).where(UserProfile.email == normalized_email),
             ).scalar_one_or_none()
@@ -840,8 +923,14 @@ def create_app(
         db: DbDep,
     ) -> dict[str, Any]:
         """Send a 6-digit password reset OTP (no user enumeration)."""
-        normalized_email = str(payload.email).strip().lower()
         ip_addr = _client_ip(request)
+        _verify_bot_protection(
+            honeypot_value=payload.website,
+            turnstile_token=payload.cf_turnstile_token,
+            ip_addr=ip_addr,
+            cfg=cfg,
+        )
+        normalized_email = str(payload.email).strip().lower()
         rate_hash = sha256_zero_pii(f"reset|{normalized_email}|{ip_addr}", cfg.secret_key)
         window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
         reset_key = f"reset:{normalized_email}"
@@ -1015,7 +1104,22 @@ def create_app(
         db: DbDep,
     ) -> dict[str, bool]:
         """Verify a 6-digit TOTP code and activate 2FA on the account."""
+        totp_rate_hash = sha256_zero_pii(f"2fa|{auth.user_id}", cfg.secret_key)
+        window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
+        failed = False
         with db.session(tenant_user_id=auth.user_id) as session:
+            recent_fails = session.execute(
+                select(func.count(LoginAttempt.id)).where(
+                    LoginAttempt.subject_hash == totp_rate_hash,
+                    LoginAttempt.succeeded.is_(False),
+                    LoginAttempt.attempted_at >= window_start,
+                ),
+            ).scalar_one()
+            if recent_fails >= 5:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Demasiados códigos 2FA incorrectos. Espera unos minutos.",
+                )
             user = session.execute(
                 select(UserProfile).where(UserProfile.id == auth.user_id),
             ).scalar_one()
@@ -1026,12 +1130,16 @@ def create_app(
                 )
             secret_b32 = decrypt_secret(user.totp_secret_enc, cfg.secret_key)
             if not secret_b32 or not verify_totp_code(secret_b32, payload.code):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Código 2FA inválido. Verifica la hora de tu móvil.",
-                )
-            user.totp_enabled = True
-            session.add(AuditLog(user_id=auth.user_id, action="2fa_enabled", detail="totp"))
+                session.add(LoginAttempt(subject_hash=totp_rate_hash, succeeded=False))
+                failed = True
+            else:
+                user.totp_enabled = True
+                session.add(AuditLog(user_id=auth.user_id, action="2fa_enabled", detail="totp"))
+        if failed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Código 2FA inválido. Verifica la hora de tu móvil.",
+            )
         return {"totp_enabled": True}
 
     @app.post("/api/v1/auth/2fa/disable")
@@ -1041,7 +1149,22 @@ def create_app(
         db: DbDep,
     ) -> dict[str, bool]:
         """Verify a 6-digit TOTP code and disable 2FA on the account."""
+        totp_rate_hash = sha256_zero_pii(f"2fa|{auth.user_id}", cfg.secret_key)
+        window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
+        failed = False
         with db.session(tenant_user_id=auth.user_id) as session:
+            recent_fails = session.execute(
+                select(func.count(LoginAttempt.id)).where(
+                    LoginAttempt.subject_hash == totp_rate_hash,
+                    LoginAttempt.succeeded.is_(False),
+                    LoginAttempt.attempted_at >= window_start,
+                ),
+            ).scalar_one()
+            if recent_fails >= 5:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Demasiados códigos 2FA incorrectos. Espera unos minutos.",
+                )
             user = session.execute(
                 select(UserProfile).where(UserProfile.id == auth.user_id),
             ).scalar_one()
@@ -1049,13 +1172,17 @@ def create_app(
                 return {"totp_enabled": False}
             secret_b32 = decrypt_secret(user.totp_secret_enc, cfg.secret_key)
             if not secret_b32 or not verify_totp_code(secret_b32, payload.code):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Código 2FA incorrecto para desactivar.",
-                )
-            user.totp_enabled = False
-            user.totp_secret_enc = None
-            session.add(AuditLog(user_id=auth.user_id, action="2fa_disabled", detail="totp"))
+                session.add(LoginAttempt(subject_hash=totp_rate_hash, succeeded=False))
+                failed = True
+            else:
+                user.totp_enabled = False
+                user.totp_secret_enc = None
+                session.add(AuditLog(user_id=auth.user_id, action="2fa_disabled", detail="totp"))
+        if failed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Código 2FA incorrecto para desactivar.",
+            )
         return {"totp_enabled": False}
 
     @app.get("/api/v1/auth/gdpr/export")

@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     resend_api_key: str = Field(default="")
     email_from: str = Field(default="HomeTracker <no-reply@hometracker.es>")
     require_email_verification: bool | None = Field(default=None)
+    turnstile_secret_key: str = Field(default="")
 
     session_ttl_hours: int = Field(default=168)
     session_cookie_name: str = Field(default="ht_session")
@@ -92,6 +93,11 @@ class Settings(BaseSettings):
         if self.require_email_verification is not None:
             return self.require_email_verification
         return self.resend_enabled
+
+    @property
+    def turnstile_enabled(self) -> bool:
+        """Return True when Cloudflare Turnstile server-side verification is configured."""
+        return bool(self.turnstile_secret_key.strip())
 
 
 @lru_cache(maxsize=1)
