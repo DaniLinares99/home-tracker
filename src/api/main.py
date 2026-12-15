@@ -1,0 +1,1007 @@
+"""HomeTracker FastAPI application — API v1, AppSec middleware, RGPD & PWA serving."""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Annotated, Any, Literal
+from urllib.parse import urlencode
+
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from sqlalchemy import delete, func, select, update
+
+from src.ai_monitor import evaluate_active_mortgage
+from src.api.deps import (
+    AuthContext,
+    get_db_manager,
+    require_auth,
+    resolve_optional_auth,
+)
+from src.config import Settings, get_settings
+from src.database import (
+    ActiveMortgage,
+    AuditLog,
+    DatabaseManager,
+    LoginAttempt,
+    MonitorAlert,
+    SavedScenario,
+    UserProfile,
+    UserSession,
+)
+from src.fein_parser import EncryptedPDFError, FeinParserError, parse_fein_pdf
+from src.models import (
+    ActiveMortgageInput,
+    ActiveMortgageSnapshot,
+    BuyVsRentRequest,
+    BuyVsRentResult,
+    EarlyAmortizationRequest,
+    EarlyAmortizationResult,
+    EuriborStressRequest,
+    EuriborStressResult,
+    FeinParsedOffer,
+    InvestorYieldRequest,
+    InvestorYieldResult,
+    LoginRequest,
+    MonitorAlertOut,
+    MonitorEvaluationResult,
+    MortgageCompareRequest,
+    MortgageCompareResult,
+    MortgageSimRequest,
+    MortgageSimResult,
+    OffPlanRequest,
+    OffPlanResult,
+    PrePurchaseRequest,
+    PrePurchaseResult,
+    RegisterRequest,
+    RentalUpdateRequest,
+    RentalUpdateResult,
+    SavedScenarioCreate,
+    SavedScenarioOut,
+    SubrogationRequest,
+    SubrogationResult,
+    UserProfileOut,
+)
+from src.mortgage import (
+    calculate_active_mortgage_snapshot,
+    calculate_buy_vs_rent,
+    calculate_early_amortization,
+    calculate_euribor_stress,
+    calculate_investor_yield,
+    calculate_off_plan,
+    calculate_pre_purchase,
+    calculate_rental_update,
+    calculate_subrogation,
+    compare_mortgages,
+    list_ccaa_catalog,
+    simulate_mortgage,
+)
+from src.report import generate_mortgage_excel, generate_mortgage_pdf
+from src.security import (
+    create_session_token,
+    generate_id,
+    hash_password,
+    is_valid_csrf_origin,
+    sha256_zero_pii,
+    verify_password,
+)
+
+logger = logging.getLogger("hometracker")
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PWA_DIR = PROJECT_ROOT / "pwa"
+
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+
+
+def _set_session_cookie(
+    response: Response,
+    token: str,
+    settings: Settings,
+) -> None:
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=token,
+        httponly=True,
+        secure=settings.is_production,
+        samesite="lax",
+        max_age=settings.session_ttl_hours * 3600,
+        path="/",
+    )
+
+
+def _clear_session_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        key=settings.session_cookie_name,
+        path="/",
+        httponly=True,
+        secure=settings.is_production,
+        samesite="lax",
+    )
+
+
+DbDep = Annotated[DatabaseManager, Depends(get_db_manager)]
+AuthDep = Annotated[AuthContext, Depends(require_auth)]
+FileDep = Annotated[UploadFile, File(...)]
+
+
+def _record_audit(
+    db_mgr: DatabaseManager,
+    user_id: str | None,
+    action: str,
+    detail: str = "",
+) -> None:
+    with db_mgr.session(tenant_user_id=user_id) as db:
+        db.add(AuditLog(user_id=user_id, action=action, detail=detail[:300]))
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def create_app(
+    settings: Settings | None = None,
+    db_manager: DatabaseManager | None = None,
+) -> FastAPI:
+    """Application factory for HomeTracker."""
+    cfg = settings or get_settings()
+    db_mgr = db_manager or DatabaseManager(cfg.database_url)
+    db_mgr.create_tables()
+
+    app = FastAPI(
+        title=cfg.app_name,
+        version="1.0.0",
+        docs_url=None if cfg.is_production else "/docs",
+        openapi_url=None if cfg.is_production else "/openapi.json",
+        redoc_url=None if cfg.is_production else "/redoc",
+    )
+    app.state.settings = cfg
+    app.state.db = db_mgr
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
+    )
+
+    @app.middleware("http")
+    async def security_and_csrf_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        # Strict CSRF check for cookie-authenticated mutations on /api/v1/*
+        if (
+            request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and request.url.path.startswith("/api/v1/")
+            and cfg.session_cookie_name in request.cookies
+        ):
+            origin = request.headers.get("origin")
+            referer = request.headers.get("referer")
+            if not is_valid_csrf_origin(origin, referer, cfg.cors_origins):
+                resp = JSONResponse(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    content={"detail": "Origen CSRF no permitido."},
+                )
+                _apply_security_headers(resp)
+                return resp
+
+        response = await call_next(request)
+        _apply_security_headers(response)
+        return response
+
+    @app.exception_handler(Exception)
+    async def global_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled error in HomeTracker API: %s", type(exc).__name__)
+        resp = JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": "Error interno del servidor."},
+        )
+        _apply_security_headers(resp)
+        return resp
+
+    # -----------------------------------------------------------------------
+    # Health checks (Render Free Tier & UptimeRobot — async, GET/HEAD, no DB)
+    # -----------------------------------------------------------------------
+
+    @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/_stcore/health", methods=["GET", "HEAD"], include_in_schema=False)
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "service": "hometracker"}
+
+    # -----------------------------------------------------------------------
+    # Authentication & RGPD (Art. 17 & Art. 20)
+    # -----------------------------------------------------------------------
+
+    @app.get("/api/v1/auth/me")
+    def auth_me(request: Request) -> dict[str, Any]:
+        ctx = resolve_optional_auth(request)
+        if ctx is None:
+            return {
+                "authenticated": False,
+                "user": None,
+                "google_oauth_enabled": cfg.google_oauth_enabled,
+            }
+        return {
+            "authenticated": True,
+            "user": UserProfileOut(
+                id=ctx.user_id,
+                email=ctx.email,
+                full_name=ctx.full_name,
+                preferred_lang=ctx.preferred_lang,
+                privacy_accepted=ctx.privacy_accepted,
+                google_oauth_enabled=cfg.google_oauth_enabled,
+            ).model_dump(),
+            "google_oauth_enabled": cfg.google_oauth_enabled,
+        }
+
+    @app.post("/api/v1/auth/register", status_code=status.HTTP_201_CREATED)
+    def auth_register(
+        payload: RegisterRequest,
+        request: Request,
+        response: Response,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        if not payload.privacy_accepted:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Debes aceptar la Política de Privacidad (RGPD) para crear una cuenta.",
+            )
+        normalized_email = str(payload.email).strip().lower()
+        user_id = generate_id("usr_")
+        jti = generate_id("jti_")
+        now = datetime.now(UTC)
+        token, expires_at = create_session_token(
+            jti,
+            user_id,
+            cfg.secret_key,
+            cfg.session_ttl_hours,
+        )
+        ua_hash = sha256_zero_pii(request.headers.get("user-agent", ""), cfg.secret_key)
+
+        with db.session() as session:
+            existing = session.execute(
+                select(UserProfile).where(UserProfile.email == normalized_email),
+            ).scalar_one_or_none()
+            if existing is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Ya existe una cuenta registrada con este correo.",
+                )
+            user = UserProfile(
+                id=user_id,
+                email=normalized_email,
+                password_hash=hash_password(payload.password),
+                full_name=payload.full_name.strip(),
+                preferred_lang=payload.preferred_lang,
+                privacy_accepted=True,
+                privacy_accepted_at=now,
+            )
+            session.add(user)
+            session.flush()
+            session.add(
+                UserSession(
+                    jti=jti,
+                    user_id=user_id,
+                    expires_at=expires_at,
+                    revoked=False,
+                    user_agent_hash=ua_hash,
+                ),
+            )
+            session.add(AuditLog(user_id=user_id, action="register", detail="rgpd_consent=true"))
+
+        _set_session_cookie(response, token, cfg)
+        return {
+            "authenticated": True,
+            "user": UserProfileOut(
+                id=user_id,
+                email=normalized_email,
+                full_name=payload.full_name.strip(),
+                preferred_lang=payload.preferred_lang,
+                privacy_accepted=True,
+                google_oauth_enabled=cfg.google_oauth_enabled,
+            ).model_dump(),
+        }
+
+    @app.post("/api/v1/auth/login")
+    def auth_login(
+        payload: LoginRequest,
+        request: Request,
+        response: Response,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        normalized_email = str(payload.email).strip().lower()
+        ip_addr = _client_ip(request)
+        subject_hash = sha256_zero_pii(f"{normalized_email}|{ip_addr}", cfg.secret_key)
+        window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
+
+        auth_failed = False
+        with db.session() as session:
+            failed_count = session.execute(
+                select(func.count(LoginAttempt.id)).where(
+                    LoginAttempt.subject_hash == subject_hash,
+                    LoginAttempt.succeeded.is_(False),
+                    LoginAttempt.attempted_at >= window_start,
+                ),
+            ).scalar_one()
+            if failed_count >= cfg.rate_limit_max_attempts:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Demasiados intentos fallidos. Espera unos minutos.",
+                )
+
+            user = session.execute(
+                select(UserProfile).where(UserProfile.email == normalized_email),
+            ).scalar_one_or_none()
+
+            if user is None or not verify_password(payload.password, user.password_hash):
+                session.add(LoginAttempt(subject_hash=subject_hash, succeeded=False))
+                auth_failed = True
+            else:
+                # Session rotation: revoke previous cookie jti if present
+                old_cookie = request.cookies.get(cfg.session_cookie_name)
+                if old_cookie:
+                    from src.security import verify_session_token
+
+                    old_verified = verify_session_token(old_cookie, cfg.secret_key)
+                    if old_verified is not None:
+                        session.execute(
+                            update(UserSession)
+                            .where(UserSession.jti == old_verified[0])
+                            .values(revoked=True),
+                        )
+
+                jti = generate_id("jti_")
+                token, expires_at = create_session_token(
+                    jti,
+                    user.id,
+                    cfg.secret_key,
+                    cfg.session_ttl_hours,
+                )
+                ua_hash = sha256_zero_pii(request.headers.get("user-agent", ""), cfg.secret_key)
+                session.add(LoginAttempt(subject_hash=subject_hash, succeeded=True))
+                session.add(
+                    UserSession(
+                        jti=jti,
+                        user_id=user.id,
+                        expires_at=expires_at,
+                        revoked=False,
+                        user_agent_hash=ua_hash,
+                    ),
+                )
+                session.add(AuditLog(user_id=user.id, action="login", detail="session_rotated"))
+                profile_out = UserProfileOut(
+                    id=user.id,
+                    email=user.email,
+                    full_name=user.full_name,
+                    preferred_lang=user.preferred_lang,
+                    privacy_accepted=user.privacy_accepted,
+                    google_oauth_enabled=cfg.google_oauth_enabled,
+                )
+
+        if auth_failed:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Credenciales inválidas.",
+            )
+
+        _set_session_cookie(response, token, cfg)
+        return {"authenticated": True, "user": profile_out.model_dump()}
+
+    @app.post("/api/v1/auth/logout")
+    def auth_logout(
+        request: Request,
+        response: Response,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        ctx = resolve_optional_auth(request)
+        if ctx is not None:
+            with db.session(tenant_user_id=ctx.user_id) as session:
+                session.execute(
+                    update(UserSession)
+                    .where(UserSession.jti == ctx.jti, UserSession.user_id == ctx.user_id)
+                    .values(revoked=True),
+                )
+        _clear_session_cookie(response, cfg)
+        return {"ok": True}
+
+    @app.post("/api/v1/auth/logout-all")
+    def auth_logout_all(
+        response: Response,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        with db.session(tenant_user_id=auth.user_id) as session:
+            session.execute(
+                update(UserSession).where(UserSession.user_id == auth.user_id).values(revoked=True),
+            )
+            session.add(AuditLog(user_id=auth.user_id, action="logout_all", detail="all_revoked"))
+        _clear_session_cookie(response, cfg)
+        return {"ok": True}
+
+    @app.get("/api/v1/auth/google/start")
+    def auth_google_start() -> RedirectResponse:
+        if not cfg.google_oauth_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                detail="Google OAuth no está configurado en este entorno.",
+            )
+        params = urlencode(
+            {
+                "client_id": cfg.google_client_id,
+                "redirect_uri": cfg.google_redirect_uri,
+                "response_type": "code",
+                "scope": "openid email profile",
+                "access_type": "online",
+                "prompt": "select_account",
+            },
+        )
+        return RedirectResponse(
+            url=f"https://accounts.google.com/o/oauth2/v2/auth?{params}",
+            status_code=status.HTTP_302_FOUND,
+        )
+
+    @app.get("/api/v1/auth/gdpr/export")
+    def gdpr_export(
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """GDPR Art. 20 — Export all personal data in portable JSON."""
+        with db.session(tenant_user_id=auth.user_id) as session:
+            user = session.execute(
+                select(UserProfile).where(UserProfile.id == auth.user_id),
+            ).scalar_one()
+            scenarios = (
+                session.execute(
+                    select(SavedScenario).where(SavedScenario.user_id == auth.user_id),
+                )
+                .scalars()
+                .all()
+            )
+            mortgages = (
+                session.execute(
+                    select(ActiveMortgage).where(ActiveMortgage.user_id == auth.user_id),
+                )
+                .scalars()
+                .all()
+            )
+            alerts = (
+                session.execute(
+                    select(MonitorAlert).where(MonitorAlert.user_id == auth.user_id),
+                )
+                .scalars()
+                .all()
+            )
+            session.add(AuditLog(user_id=auth.user_id, action="gdpr_export", detail="art_20"))
+            return {
+                "exported_at": datetime.now(UTC).isoformat(),
+                "gdpr_article": "Art. 20 RGPD — Portabilidad de datos",
+                "profile": {
+                    "id": user.id,
+                    "email": user.email,
+                    "full_name": user.full_name,
+                    "preferred_lang": user.preferred_lang,
+                    "privacy_accepted": user.privacy_accepted,
+                    "created_at": user.created_at.isoformat(),
+                },
+                "saved_scenarios": [
+                    {
+                        "id": s.id,
+                        "name": s.name,
+                        "scenario_type": s.scenario_type,
+                        "payload": json.loads(s.payload_json),
+                        "result": json.loads(s.result_json),
+                        "created_at": s.created_at.isoformat(),
+                    }
+                    for s in scenarios
+                ],
+                "active_mortgages": [
+                    {
+                        "id": m.id,
+                        "label": m.label,
+                        "bank_name": m.bank_name,
+                        "signing_date": m.signing_date,
+                        "initial_capital": str(m.initial_capital),
+                        "term_months": m.term_months,
+                        "modality": m.modality,
+                        "tin_annual": str(m.tin_annual),
+                        "spread": str(m.spread),
+                    }
+                    for m in mortgages
+                ],
+                "monitor_alerts": [
+                    {
+                        "id": a.id,
+                        "alert_type": a.alert_type,
+                        "severity": a.severity,
+                        "title_es": a.title_es,
+                        "dismissed": a.dismissed,
+                    }
+                    for a in alerts
+                ],
+            }
+
+    @app.delete("/api/v1/auth/gdpr/delete")
+    def gdpr_delete(
+        response: Response,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """GDPR Art. 17 — Right to erasure (cascade delete of all user records)."""
+        with db.session(tenant_user_id=auth.user_id) as session:
+            session.execute(delete(MonitorAlert).where(MonitorAlert.user_id == auth.user_id))
+            session.execute(delete(ActiveMortgage).where(ActiveMortgage.user_id == auth.user_id))
+            session.execute(delete(SavedScenario).where(SavedScenario.user_id == auth.user_id))
+            session.execute(delete(UserSession).where(UserSession.user_id == auth.user_id))
+            session.execute(delete(AuditLog).where(AuditLog.user_id == auth.user_id))
+            session.execute(delete(UserProfile).where(UserProfile.id == auth.user_id))
+        _clear_session_cookie(response, cfg)
+        return {"deleted": True, "gdpr_article": "Art. 17 RGPD"}
+
+    # -----------------------------------------------------------------------
+    # Public Core Mortgage & Satellite Calculator Endpoints (Zero-Auth)
+    # -----------------------------------------------------------------------
+
+    @app.get("/api/v1/ccaa")
+    def api_ccaa() -> list[dict[str, str]]:
+        return list_ccaa_catalog()
+
+    @app.post("/api/v1/pre-purchase", response_model=PrePurchaseResult)
+    def api_pre_purchase(payload: PrePurchaseRequest) -> PrePurchaseResult:
+        try:
+            return calculate_pre_purchase(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app.post("/api/v1/off-plan", response_model=OffPlanResult)
+    def api_off_plan(payload: OffPlanRequest) -> OffPlanResult:
+        try:
+            return calculate_off_plan(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app.post("/api/v1/mortgage/simulate", response_model=MortgageSimResult)
+    def api_mortgage_simulate(payload: MortgageSimRequest) -> MortgageSimResult:
+        return simulate_mortgage(payload)
+
+    @app.post("/api/v1/mortgage/compare", response_model=MortgageCompareResult)
+    def api_mortgage_compare(payload: MortgageCompareRequest) -> MortgageCompareResult:
+        return compare_mortgages(payload)
+
+    @app.post("/api/v1/fein/parse", response_model=FeinParsedOffer)
+    async def api_fein_parse(
+        request: Request,
+        file: FileDep,
+    ) -> FeinParsedOffer:
+        ctx = resolve_optional_auth(request)
+        user_key = ctx.user_id if ctx else sha256_zero_pii(_client_ip(request), cfg.secret_key)
+        pdf_bytes = await file.read()
+        try:
+            return parse_fein_pdf(
+                pdf_bytes=pdf_bytes,
+                filename=file.filename or "fein.pdf",
+                user_key=user_key,
+                settings=cfg,
+            )
+        except EncryptedPDFError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
+        except FeinParserError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+
+    @app.post("/api/v1/amortization", response_model=EarlyAmortizationResult)
+    def api_amortization(payload: EarlyAmortizationRequest) -> EarlyAmortizationResult:
+        return calculate_early_amortization(payload)
+
+    @app.post("/api/v1/subrogation", response_model=SubrogationResult)
+    def api_subrogation(payload: SubrogationRequest) -> SubrogationResult:
+        return calculate_subrogation(payload)
+
+    @app.post("/api/v1/stress-test", response_model=EuriborStressResult)
+    def api_stress_test(payload: EuriborStressRequest) -> EuriborStressResult:
+        return calculate_euribor_stress(payload)
+
+    @app.post("/api/v1/monitor/preview", response_model=MonitorEvaluationResult)
+    def api_monitor_preview(
+        payload: ActiveMortgageInput,
+        euribor: Decimal | None = None,
+        market_fixed_tin: Decimal = Decimal("2.50"),
+    ) -> MonitorEvaluationResult:
+        return evaluate_active_mortgage(
+            mortgage=payload,
+            reference_euribor_pct=euribor if euribor is not None else cfg.default_euribor,
+            market_fixed_tin_pct=market_fixed_tin,
+            settings=cfg,
+        )
+
+    @app.post("/api/v1/calculators/rental-update", response_model=RentalUpdateResult)
+    def api_rental_update(payload: RentalUpdateRequest) -> RentalUpdateResult:
+        return calculate_rental_update(payload)
+
+    @app.post("/api/v1/calculators/buy-vs-rent", response_model=BuyVsRentResult)
+    def api_buy_vs_rent(payload: BuyVsRentRequest) -> BuyVsRentResult:
+        try:
+            return calculate_buy_vs_rent(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @app.post("/api/v1/calculators/investor-yield", response_model=InvestorYieldResult)
+    def api_investor_yield(payload: InvestorYieldRequest) -> InvestorYieldResult:
+        try:
+            return calculate_investor_yield(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    # -----------------------------------------------------------------------
+    # Reports (PDF & Excel .xlsx with full 360-row schedule)
+    # -----------------------------------------------------------------------
+
+    @app.post("/api/v1/reports/pdf")
+    def api_report_pdf(payload: MortgageSimRequest) -> Response:
+        sim = simulate_mortgage(payload.model_copy(update={"include_schedule": True}))
+        pdf_bytes = generate_mortgage_pdf(sim)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": 'attachment; filename="hometracker-informe.pdf"'},
+        )
+
+    @app.post("/api/v1/reports/excel")
+    def api_report_excel(payload: MortgageSimRequest) -> Response:
+        sim = simulate_mortgage(payload.model_copy(update={"include_schedule": True}))
+        xlsx_bytes = generate_mortgage_excel(sim)
+        return Response(
+            content=xlsx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="hometracker-amortizacion.xlsx"'},
+        )
+
+    # -----------------------------------------------------------------------
+    # Private Multi-Tenant Endpoints (Scenarios, Active Mortgages, AI Monitor)
+    # -----------------------------------------------------------------------
+
+    @app.get("/api/v1/scenarios", response_model=list[SavedScenarioOut])
+    def list_scenarios(
+        auth: AuthDep,
+        db: DbDep,
+    ) -> list[SavedScenarioOut]:
+        with db.session(tenant_user_id=auth.user_id) as session:
+            rows = (
+                session.execute(
+                    select(SavedScenario)
+                    .where(SavedScenario.user_id == auth.user_id)
+                    .order_by(SavedScenario.created_at.desc()),
+                )
+                .scalars()
+                .all()
+            )
+            return [
+                SavedScenarioOut(
+                    id=r.id,
+                    name=r.name,
+                    scenario_type=r.scenario_type,
+                    payload=json.loads(r.payload_json),
+                    result=json.loads(r.result_json),
+                    created_at=r.created_at.isoformat(),
+                )
+                for r in rows
+            ]
+
+    @app.post(
+        "/api/v1/scenarios",
+        response_model=SavedScenarioOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_scenario(
+        payload: SavedScenarioCreate,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> SavedScenarioOut:
+        sc_id = generate_id("scn_")
+        with db.session(tenant_user_id=auth.user_id) as session:
+            row = SavedScenario(
+                id=sc_id,
+                user_id=auth.user_id,
+                name=payload.name,
+                scenario_type=payload.scenario_type,
+                payload_json=json.dumps(payload.payload, default=str),
+                result_json=json.dumps(payload.result, default=str),
+            )
+            session.add(row)
+            session.flush()
+            created_iso = row.created_at.isoformat()
+        return SavedScenarioOut(
+            id=sc_id,
+            name=payload.name,
+            scenario_type=payload.scenario_type,
+            payload=payload.payload,
+            result=payload.result,
+            created_at=created_iso,
+        )
+
+    @app.delete("/api/v1/scenarios/{scenario_id}")
+    def delete_scenario(
+        scenario_id: str,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        with db.session(tenant_user_id=auth.user_id) as session:
+            row = session.execute(
+                select(SavedScenario).where(
+                    SavedScenario.id == scenario_id,
+                    SavedScenario.user_id == auth.user_id,
+                ),
+            ).scalar_one_or_none()
+            if row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Escenario no encontrado.",
+                )
+            session.delete(row)
+        return {"deleted": True}
+
+    @app.get("/api/v1/active-mortgages", response_model=list[ActiveMortgageSnapshot])
+    def list_active_mortgages(
+        auth: AuthDep,
+        db: DbDep,
+    ) -> list[ActiveMortgageSnapshot]:
+        with db.session(tenant_user_id=auth.user_id) as session:
+            rows = (
+                session.execute(
+                    select(ActiveMortgage)
+                    .where(ActiveMortgage.user_id == auth.user_id)
+                    .order_by(ActiveMortgage.created_at.desc()),
+                )
+                .scalars()
+                .all()
+            )
+            return [
+                calculate_active_mortgage_snapshot(
+                    mortgage=_orm_to_active_input(r),
+                    mortgage_id=r.id,
+                    reference_euribor_pct=cfg.default_euribor,
+                )
+                for r in rows
+            ]
+
+    @app.post(
+        "/api/v1/active-mortgages",
+        response_model=ActiveMortgageSnapshot,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_active_mortgage(
+        payload: ActiveMortgageInput,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> ActiveMortgageSnapshot:
+        m_id = generate_id("mtg_")
+        with db.session(tenant_user_id=auth.user_id) as session:
+            row = ActiveMortgage(
+                id=m_id,
+                user_id=auth.user_id,
+                label=payload.label,
+                signing_date=payload.signing_date.isoformat(),
+                initial_capital=payload.initial_capital,
+                term_months=payload.term_months,
+                modality=payload.modality,
+                tin_annual=payload.tin_annual,
+                spread=payload.spread,
+                fixed_years=payload.fixed_years,
+                review_frequency_months=payload.review_frequency_months,
+                next_review_date=(
+                    payload.next_review_date.isoformat() if payload.next_review_date else None
+                ),
+                net_monthly_income=payload.net_monthly_income,
+                is_pre_2013=payload.is_pre_2013,
+                pre_2013_holders=payload.pre_2013_holders,
+                extra_amortized_ytd=payload.extra_amortized_ytd,
+                bank_name=payload.bank_name,
+            )
+            session.add(row)
+        return calculate_active_mortgage_snapshot(
+            mortgage=payload,
+            mortgage_id=m_id,
+            reference_euribor_pct=cfg.default_euribor,
+        )
+
+    @app.delete("/api/v1/active-mortgages/{mortgage_id}")
+    def delete_active_mortgage(
+        mortgage_id: str,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        with db.session(tenant_user_id=auth.user_id) as session:
+            row = session.execute(
+                select(ActiveMortgage).where(
+                    ActiveMortgage.id == mortgage_id,
+                    ActiveMortgage.user_id == auth.user_id,
+                ),
+            ).scalar_one_or_none()
+            if row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Hipoteca activa no encontrada.",
+                )
+            session.delete(row)
+        return {"deleted": True}
+
+    @app.get(
+        "/api/v1/active-mortgages/{mortgage_id}/monitor",
+        response_model=MonitorEvaluationResult,
+    )
+    def run_active_mortgage_monitor(
+        mortgage_id: str,
+        auth: AuthDep,
+        db: DbDep,
+        euribor: Decimal | None = None,
+        market_fixed_tin: Decimal = Decimal("2.50"),
+    ) -> MonitorEvaluationResult:
+        with db.session(tenant_user_id=auth.user_id) as session:
+            row = session.execute(
+                select(ActiveMortgage).where(
+                    ActiveMortgage.id == mortgage_id,
+                    ActiveMortgage.user_id == auth.user_id,
+                ),
+            ).scalar_one_or_none()
+            if row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Hipoteca activa no encontrada.",
+                )
+            m_input = _orm_to_active_input(row)
+
+        evaluation = evaluate_active_mortgage(
+            mortgage=m_input,
+            reference_euribor_pct=euribor if euribor is not None else cfg.default_euribor,
+            market_fixed_tin_pct=market_fixed_tin,
+            mortgage_id=mortgage_id,
+            settings=cfg,
+        )
+
+        # Persist fresh alerts for this mortgage
+        persisted_alerts: list[MonitorAlertOut] = []
+        with db.session(tenant_user_id=auth.user_id) as session:
+            session.execute(
+                delete(MonitorAlert).where(
+                    MonitorAlert.user_id == auth.user_id,
+                    MonitorAlert.mortgage_id == mortgage_id,
+                    MonitorAlert.dismissed.is_(False),
+                ),
+            )
+            for alert in evaluation.alerts:
+                a_id = generate_id("alt_")
+                session.add(
+                    MonitorAlert(
+                        id=a_id,
+                        user_id=auth.user_id,
+                        mortgage_id=mortgage_id,
+                        alert_type=alert.alert_type,
+                        severity=alert.severity,
+                        title_es=alert.title_es,
+                        title_en=alert.title_en,
+                        summary_es=alert.summary_es,
+                        summary_en=alert.summary_en,
+                        metrics_json=json.dumps(alert.metrics),
+                        dismissed=False,
+                    ),
+                )
+                persisted_alerts.append(alert.model_copy(update={"id": a_id}))
+
+        return evaluation.model_copy(update={"alerts": persisted_alerts})
+
+    @app.post("/api/v1/monitor/alerts/{alert_id}/dismiss")
+    def dismiss_alert(
+        alert_id: str,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        with db.session(tenant_user_id=auth.user_id) as session:
+            row = session.execute(
+                select(MonitorAlert).where(
+                    MonitorAlert.id == alert_id,
+                    MonitorAlert.user_id == auth.user_id,
+                ),
+            ).scalar_one_or_none()
+            if row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Alerta no encontrada.",
+                )
+            row.dismissed = True
+        return {"dismissed": True}
+
+    # -----------------------------------------------------------------------
+    # PWA Static Serving, /register direct, /blog 302 & SPA Fallback
+    # -----------------------------------------------------------------------
+
+    @app.api_route("/blog", methods=["GET", "HEAD"], include_in_schema=False)
+    async def redirect_blog() -> RedirectResponse:
+        return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+
+    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/register", methods=["GET", "HEAD"], include_in_schema=False)
+    async def serve_pwa_index() -> Response:
+        index_file = PWA_DIR / "index.html"
+        if index_file.is_file():
+            return FileResponse(index_file)
+        return JSONResponse({"service": "HomeTracker", "status": "ok"})
+
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def serve_pwa_fallback(full_path: str) -> Response:
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        candidate = (PWA_DIR / full_path).resolve()
+        if candidate.is_file() and PWA_DIR.resolve() in candidate.parents:
+            return FileResponse(candidate)
+        index_file = PWA_DIR / "index.html"
+        if index_file.is_file():
+            return FileResponse(index_file)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    return app
+
+
+def _apply_security_headers(response: Response) -> None:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
+    response.headers["Content-Security-Policy"] = CSP_POLICY
+
+
+def _orm_to_active_input(row: ActiveMortgage) -> ActiveMortgageInput:
+    modality: Literal["fija", "variable", "mixta"]
+    if row.modality == "variable":
+        modality = "variable"
+    elif row.modality == "mixta":
+        modality = "mixta"
+    else:
+        modality = "fija"
+    return ActiveMortgageInput(
+        label=row.label,
+        signing_date=date.fromisoformat(row.signing_date),
+        initial_capital=Decimal(str(row.initial_capital)),
+        term_months=row.term_months,
+        modality=modality,
+        tin_annual=Decimal(str(row.tin_annual)),
+        spread=Decimal(str(row.spread)),
+        fixed_years=row.fixed_years,
+        review_frequency_months=row.review_frequency_months,
+        next_review_date=(
+            date.fromisoformat(row.next_review_date) if row.next_review_date else None
+        ),
+        net_monthly_income=Decimal(str(row.net_monthly_income)),
+        is_pre_2013=row.is_pre_2013,
+        pre_2013_holders=row.pre_2013_holders,
+        extra_amortized_ytd=Decimal(str(row.extra_amortized_ytd)),
+        bank_name=row.bank_name,
+    )
+
+
+app = create_app()

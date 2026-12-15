@@ -1,0 +1,27 @@
+{
+  "name": "HomeTracker — Copiloto Hipotecario España",
+  "short_name": "HomeTracker",
+  "description": "Gestión integral de vivienda e hipoteca en España: 19 CCAA, obra nueva, comparador FEIN, amortización, subrogación y monitorización IA.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1120",
+  "theme_color": "#0B1120",
+  "lang": "es-ES",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

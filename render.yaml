@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: hometracker-app
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://hometracker.es,https://app.hometracker.es
+      - key: DEFAULT_EURIBOR
+        value: "2.45"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        value: https://app.hometracker.es/api/v1/auth/google/callback

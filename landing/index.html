@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HomeTracker — Copiloto Hipotecario y Vivienda España | Tracker FinTech Suite</title>
+  <meta name="description" content="Controla tu hipoteca en España con cálculo exacto en Decimal: gastos en las 19 CCAA, obra nueva sobre plano, lector privado de PDFs FEIN, amortización LCCI, subrogación y alertas IA." />
+  <link rel="canonical" href="https://hometracker.es/" />
+  <link rel="alternate" hreflang="es" href="https://hometracker.es/" />
+  <link rel="alternate" hreflang="en" href="https://hometracker.es/en/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="HomeTracker — Copiloto Hipotecario España" />
+  <meta property="og:description" content="Del ahorro inicial y comparativa FEIN al centro de control de tu hipoteca viva con alertas IA." />
+  <meta property="og:url" content="https://hometracker.es/" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "HomeTracker",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web, iOS, Android (PWA)",
+        "url": "https://hometracker.es/",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "¿Necesito registrarme para usar HomeTracker?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Todos los simuladores, calculadoras de las 19 CCAA y el Modo Demo 1-clic funcionan sin cuenta. El registro opcional guarda escenarios y activa alertas IA." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Se guarda mi PDF FEIN en el servidor?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Nunca. El lector FEIN procesa PDFs digitales estrictamente en memoria RAM y descarta los bytes de inmediato, con redacción Zero-PII." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root { --bg:#0B1120; --surface:#111827; --border:rgba(148,163,184,.18); --text:#F8FAFC; --muted:#94A3B8; --emerald:#10B981; --emerald-bright:#34D399; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif; background:radial-gradient(960px circle at 12% 8%,rgba(16,185,129,.14),transparent 55%),radial-gradient(820px circle at 88% 84%,rgba(59,130,246,.12),transparent 55%),var(--bg); color:var(--text); line-height:1.6; }
+    .wrap { max-width:1080px; margin:0 auto; padding:1.5rem; }
+    nav { display:flex; justify-content:space-between; align-items:center; padding:1rem 0; border-bottom:1px solid var(--border); gap:1rem; flex-wrap:wrap; }
+    .brand { font-weight:800; font-size:1.15rem; color:var(--text); text-decoration:none; }
+    .nav-links { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+    .nav-links a { color:var(--muted); text-decoration:none; font-size:.9rem; }
+    .nav-links a:hover { color:var(--emerald-bright); }
+    .btn { display:inline-block; padding:.7rem 1.25rem; border-radius:10px; font-weight:700; text-decoration:none; font-size:.92rem; }
+    .btn-primary { background:linear-gradient(135deg,var(--emerald),#059669); color:#03150E; }
+    .btn-outline { border:1px solid var(--border); color:var(--text); }
+    .hero { padding:3.5rem 0 2.5rem; text-align:center; }
+    .hero h1 { font-size:clamp(2rem,4.5vw,3.2rem); line-height:1.15; margin:0 0 1rem; letter-spacing:-.03em; }
+    .hero p { color:var(--muted); max-width:720px; margin:0 auto 1.8rem; font-size:1.08rem; }
+    .cta-row { display:flex; gap:.8rem; justify-content:center; flex-wrap:wrap; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:1rem; margin:2rem 0; }
+    .card { background:rgba(17,24,39,.84); border:1px solid var(--border); border-radius:14px; padding:1.25rem; }
+    .card h3 { margin:0 0 .45rem; font-size:1.05rem; }
+    .card p { margin:0; color:var(--muted); font-size:.9rem; }
+    table { width:100%; border-collapse:collapse; margin:1.5rem 0; background:rgba(17,24,39,.7); border-radius:12px; overflow:hidden; }
+    th, td { padding:.75rem 1rem; border-bottom:1px solid var(--border); text-align:left; font-size:.9rem; }
+    th { color:var(--muted); }
+    details { background:rgba(17,24,39,.84); border:1px solid var(--border); border-radius:12px; padding:1rem 1.2rem; margin-bottom:.75rem; }
+    summary { font-weight:700; cursor:pointer; }
+    footer { border-top:1px solid var(--border); margin-top:3rem; padding:1.5rem 0; color:var(--muted); font-size:.85rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
+    footer a { color:var(--emerald-bright); text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="/">🏠 HomeTracker</a>
+      <div class="nav-links">
+        <a href="#calculadoras">Calculadoras</a>
+        <a href="#comparativa">Comparativa</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer">FiscalTracker ↗</a>
+        <a href="/en/">EN</a>
+        <a class="btn btn-primary" href="https://app.hometracker.es/?demo=1">Probar Demo 1-clic</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <h1>Tu copiloto hipotecario en España, desde el ahorro inicial hasta el último recibo</h1>
+      <p>Calcula gastos exactos en las 19 CCAA, planifica obra nueva sobre plano, compara ofertas FEIN sin subir datos personales a ningún disco y monitoriza tu hipoteca viva con alertas IA.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://app.hometracker.es/?demo=1">⚡ Abrir Demo Madrid (280.000 €)</a>
+        <a class="btn btn-outline" href="https://app.hometracker.es/">Entrar a la App sin registro</a>
+      </div>
+    </section>
+
+    <section id="calculadoras">
+      <h2>Calculadoras Gratuitas para España</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>🏛️ Gastos de Compra (19 CCAA)</h3>
+          <p>ITP general y reducido, IVA/IGIC/IPSI, AJD y ahorro inicial exacto. <a href="/gastos-comprar-vivienda/madrid/" style="color:var(--emerald-bright);">Ver Madrid →</a></p>
+        </div>
+        <div class="card">
+          <h3>📄 Alquiler LAU / IRAV</h3>
+          <p>Actualiza rentas con IRAV o IPC, preaviso legal de 1 mes y fianza. <a href="/actualizar-alquiler-irav/" style="color:var(--emerald-bright);">Calcular →</a></p>
+        </div>
+        <div class="card">
+          <h3>🧭 Comprar vs. Alquilar</h3>
+          <p>Patrimonio neto a 10, 20 y 30 años invirtiendo la entrada con IRPF del ahorro. <a href="/comprar-o-alquilar-espana/" style="color:var(--emerald-bright);">Simular →</a></p>
+        </div>
+        <div class="card">
+          <h3>📈 Rentabilidad Inversora (Art. 23 LIRPF)</h3>
+          <p>Cash-flow, ROCE, PER, amortización 3 % y reducciones Ley 12/2023. <a href="/rentabilidad-alquiler-espana/" style="color:var(--emerald-bright);">Analizar →</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="comparativa">
+      <h2>HomeTracker vs. Calculadoras Bancarias Tradicionales</h2>
+      <table>
+        <thead><tr><th>Capacidad</th><th>HomeTracker</th><th>Banco tradicional</th></tr></thead>
+        <tbody>
+          <tr><td>Precisión financiera en Decimal (0 float)</td><td>✅ 100 %</td><td>❌ Redondeos opacos</td></tr>
+          <tr><td>TAE real descontando sobrecoste de seguros</td><td>✅ Veredicto por vinculación</td><td>❌ Solo TIN bonificado</td></tr>
+          <tr><td>Lector PDF FEIN en RAM (Zero-PII)</td><td>✅ 0 archivos guardados</td><td>❌ No disponible</td></tr>
+          <tr><td>Monitorización IA de subrogación y Euríbor</td><td>✅ Proactiva</td><td>❌ Manual</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="faq">
+      <h2>Preguntas Frecuentes</h2>
+      <details><summary>¿Es gratis usar HomeTracker?</summary><p>Sí, todos los simuladores y calculadoras satélite son gratuitos y funcionan sin registro. Puedes crear una cuenta opcional para guardar escenarios y activar el Centro de Control.</p></details>
+      <details><summary>¿Cómo protege HomeTracker mi privacidad y RGPD?</summary><p>Los PDFs FEIN se procesan solo en memoria RAM, la base de datos usa aislamiento RLS por usuario y dispones de exportación (Art. 20) y borrado en cascada (Art. 17) en un clic.</p></details>
+      <details><summary>¿Qué relación tiene con FiscalTracker?</summary><p>HomeTracker y <a href="https://fiscaltracker.es" style="color:var(--emerald-bright);">FiscalTracker</a> forman parte de la misma Tracker FinTech Suite para finanzas personales e impuestos en España.</p></details>
+    </section>
+
+    <footer>
+      <div>© 2026 HomeTracker · Tracker FinTech Suite</div>
+      <div>
+        <a href="/privacidad.html">Privacidad RGPD</a> ·
+        <a href="/en/">English</a> ·
+        <a href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer">FiscalTracker</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
