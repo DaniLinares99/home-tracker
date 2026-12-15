@@ -183,7 +183,10 @@ async function apiJson(url, options = {}) {
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    throw new Error(data.detail || `Error HTTP ${resp.status}`);
+    const err = new Error(data.detail || `Error HTTP ${resp.status}`);
+    err.status = resp.status;
+    err.twoFactorRequired = resp.headers.get("X-2FA-Required") === "true";
+    throw err;
   }
   return data;
 }
@@ -248,6 +251,12 @@ function switchView(viewName) {
   }
   if (viewName === "admin") {
     loadAdminOverview().catch((err) => showToast(err.message, true));
+  }
+  if (viewName === "seguridad" && state.user) {
+    loadActiveSessions().catch(() => {});
+  }
+  if (viewName === "comparador" && state.user) {
+    loadSavedScenarios().catch(() => {});
   }
 }
 
@@ -739,12 +748,90 @@ function buildSelectedVinculaciones() {
     items.push({ name: "Nómina domiciliada", tin_reduction_bps: "30", annual_cost_bank: "0", annual_cost_market: "0" });
   }
   if ($("#vinc-hogar")?.checked) {
-    items.push({ name: "Seguro de Hogar", tin_reduction_bps: "15", annual_cost_bank: "380", annual_cost_market: "220" });
+    items.push({
+      name: "Seguro de Hogar",
+      tin_reduction_bps: "15",
+      annual_cost_bank: $("#vinc-hogar-bank")?.value || "380",
+      annual_cost_market: $("#vinc-hogar-mkt")?.value || "220",
+    });
   }
   if ($("#vinc-vida")?.checked) {
-    items.push({ name: "Seguro de Vida", tin_reduction_bps: "15", annual_cost_bank: "650", annual_cost_market: "200" });
+    items.push({
+      name: "Seguro de Vida",
+      tin_reduction_bps: "15",
+      annual_cost_bank: $("#vinc-vida-bank")?.value || "650",
+      annual_cost_market: $("#vinc-vida-mkt")?.value || "200",
+    });
   }
   return items;
+}
+
+async function loadSavedScenarios() {
+  const panel = $("#saved-scenarios-panel");
+  if (!panel || !state.user) {
+    if (panel) panel.style.display = "none";
+    return;
+  }
+  try {
+    const list = await apiJson("/api/v1/scenarios");
+    if (!list.length) {
+      panel.style.display = "none";
+      return;
+    }
+    panel.style.display = "block";
+    $("#saved-scenarios-list").innerHTML = list
+      .map(
+        (s) => `
+      <div class="alert-card info" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+        <div>
+          <strong>${s.name}</strong> · <span style="color:var(--muted);font-size:0.8rem;">${s.created_at.slice(0, 10)}</span>
+        </div>
+        <div style="display:flex;gap:0.4rem;">
+          <button class="btn btn-sm" type="button" data-load-scn="${s.id}">Cargar</button>
+          <button class="btn btn-sm btn-danger" type="button" data-del-scn="${s.id}">Eliminar</button>
+        </div>
+      </div>`
+      )
+      .join("");
+    $$("[data-load-scn]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const found = list.find((item) => item.id === btn.dataset.loadScn);
+        if (!found?.payload) return;
+        const p = found.payload;
+        if (p.price) $("#cmp-price").value = p.price;
+        if (p.ltv) $("#cmp-ltv").value = p.ltv;
+        if (p.years) $("#cmp-years").value = p.years;
+        if (p.a_mod) $("#cmp-a-mod").value = p.a_mod;
+        if (p.a_tin) $("#cmp-a-tin").value = p.a_tin;
+        if (p.b_mod) $("#cmp-b-mod").value = p.b_mod;
+        if (p.b_tin) $("#cmp-b-tin").value = p.b_tin;
+        await runCompare();
+        showToast(`Comparativa "${found.name}" cargada`);
+      });
+    });
+    $$("[data-del-scn]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await apiJson(`/api/v1/scenarios/${btn.dataset.delScn}`, { method: "DELETE" });
+        showToast("Comparativa eliminada");
+        await loadSavedScenarios();
+      });
+    });
+  } catch {
+    panel.style.display = "none";
+  }
+}
+
+async function loadActiveSessions() {
+  if (!state.user) return;
+  try {
+    const res = await apiJson("/api/v1/auth/sessions");
+    const sub = $("#sec-sessions-sub");
+    if (sub) {
+      sub.textContent = `Sesiones activas: ${res.active_count} · Aislamiento PostgreSQL RLS · Cookies HttpOnly · FEIN 100 % en RAM.`;
+    }
+  } catch {
+    // Non-blocking
+  }
 }
 
 function buildCompareOfferPayload(prefix) {
@@ -941,6 +1028,14 @@ function updateAuthUI() {
     }
     if ($("#sec-fullname")) $("#sec-fullname").value = state.user.full_name || "";
     if ($("#sec-lang")) $("#sec-lang").value = state.user.preferred_lang || state.lang;
+    const totpOn = Boolean(state.user.totp_enabled);
+    if ($("#sec-2fa-badge")) {
+      $("#sec-2fa-badge").textContent = totpOn ? "2FA: Activo" : "2FA: Inactivo";
+      $("#sec-2fa-badge").className = totpOn ? "badge-green" : "badge-blue";
+    }
+    if ($("#btn-2fa-start-setup")) $("#btn-2fa-start-setup").style.display = totpOn ? "none" : "inline-flex";
+    if ($("#sec-2fa-disable-wrap")) $("#sec-2fa-disable-wrap").style.display = totpOn ? "inline-flex" : "none";
+    if (totpOn && $("#sec-2fa-setup-box")) $("#sec-2fa-setup-box").style.display = "none";
   } else {
     $("#btn-account-top").textContent = state.lang === "en" ? "Sign in" : "Entrar";
     if (secOut) secOut.style.display = "block";
@@ -1108,20 +1203,78 @@ async function boot() {
               privacy_accepted: $("#auth-rgpd").checked,
               verification_code: $("#auth-otp")?.value?.trim() || "",
             }
-          : {}),
+          : {
+              totp_code: $("#auth-2fa")?.value?.trim() || "",
+            }),
       };
       const res = await apiJson(endpoint, { method: "POST", body: JSON.stringify(body) });
       const wasRegister = state.isRegisterMode;
       state.user = res.user;
+      if ($("#auth-2fa-wrap")) $("#auth-2fa-wrap").style.display = "none";
+      if ($("#auth-2fa")) $("#auth-2fa").value = "";
       updateAuthUI();
       showAppShell();
-      await Promise.all([evaluateControlCenter(), loadSavedMortgages()]);
+      await Promise.all([evaluateControlCenter(), loadSavedMortgages(), loadSavedScenarios()]);
       showToast(wasRegister ? "Cuenta creada correctamente" : "Sesión iniciada correctamente");
       if (wasRegister) {
         startTour();
       } else {
         maybeAutoStartTour();
       }
+    } catch (err) {
+      if (err.twoFactorRequired && $("#auth-2fa-wrap")) {
+        $("#auth-2fa-wrap").style.display = "block";
+        $("#auth-2fa")?.focus();
+      }
+      showToast(err.message, true);
+    }
+  });
+
+  // Forgot Password flow
+  $("#btn-open-forgot")?.addEventListener("click", () => {
+    $("#form-auth-screen").style.display = "none";
+    $("#auth-main-footer").style.display = "none";
+    $("#form-forgot-password").style.display = "block";
+    if ($("#auth-email").value) $("#forgot-email").value = $("#auth-email").value;
+  });
+  $("#btn-back-to-login")?.addEventListener("click", () => {
+    $("#form-forgot-password").style.display = "none";
+    $("#form-auth-screen").style.display = "block";
+    $("#auth-main-footer").style.display = "flex";
+  });
+  $("#btn-send-reset-otp")?.addEventListener("click", async () => {
+    const email = $("#forgot-email").value.trim();
+    if (!email || !email.includes("@")) {
+      showToast("Introduce un correo electrónico válido", true);
+      return;
+    }
+    try {
+      await apiJson("/api/v1/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email, preferred_lang: state.lang }),
+      });
+      showToast("Si el correo está registrado, recibirás un código de 6 dígitos (15 min)");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  $("#form-forgot-password")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await apiJson("/api/v1/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: $("#forgot-email").value.trim(),
+          reset_code: $("#forgot-code").value.trim(),
+          new_password: $("#forgot-new-pass").value,
+        }),
+      });
+      showToast("Contraseña restablecida. Ya puedes iniciar sesión.");
+      $("#form-forgot-password").style.display = "none";
+      $("#form-auth-screen").style.display = "block";
+      $("#auth-main-footer").style.display = "flex";
+      $("#auth-email").value = $("#forgot-email").value.trim();
+      $("#auth-password").value = "";
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1193,6 +1346,37 @@ async function boot() {
   });
   $("#btn-negotiate-ai").addEventListener("click", () => {
     runNegotiatorAI();
+  });
+  $("#btn-save-compare")?.addEventListener("click", async () => {
+    if (!state.user) {
+      showAuthScreen(false);
+      showToast("Inicia sesión para guardar tus comparativas de ofertas");
+      return;
+    }
+    try {
+      const name = `${$("#cmp-a-mod").value.toUpperCase()} ${$("#cmp-a-tin").value}% vs ${$("#cmp-b-mod").value.toUpperCase()} ${$("#cmp-b-tin").value}% (${$("#cmp-price").value} €)`;
+      await apiJson("/api/v1/scenarios", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          scenario_type: "compare_fein",
+          payload: {
+            price: $("#cmp-price").value,
+            ltv: $("#cmp-ltv").value,
+            years: $("#cmp-years").value,
+            a_mod: $("#cmp-a-mod").value,
+            a_tin: $("#cmp-a-tin").value,
+            b_mod: $("#cmp-b-mod").value,
+            b_tin: $("#cmp-b-tin").value,
+          },
+          result: { summary: state.lastCompareSummary || name },
+        }),
+      });
+      showToast("Comparativa guardada en tu cuenta");
+      await loadSavedScenarios();
+    } catch (err) {
+      showToast(err.message, true);
+    }
   });
   $("#form-admin-euribor").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1368,7 +1552,54 @@ async function boot() {
       $("#sec-cur-pass").value = "";
       $("#sec-new-pass").value = "";
       $("#sec-confirm-pass").value = "";
-      showToast("Contraseña actualizada correctamente");
+      showToast("Contraseña actualizada (otras sesiones revocadas)");
+      await loadActiveSessions();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  // 2FA TOTP Setup / Enable / Disable
+  $("#btn-2fa-start-setup")?.addEventListener("click", async () => {
+    try {
+      const res = await apiJson("/api/v1/auth/2fa/setup", { method: "POST" });
+      $("#sec-2fa-secret").textContent = res.secret_base32;
+      $("#sec-2fa-setup-box").style.display = "block";
+      showToast("Clave 2FA generada. Añádela a tu app autenticadora y confirma el código.");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  $("#btn-copy-2fa-secret")?.addEventListener("click", async () => {
+    await navigator.clipboard?.writeText($("#sec-2fa-secret").textContent || "");
+    showToast("Clave 2FA copiada al portapapeles");
+  });
+  $("#btn-2fa-confirm-enable")?.addEventListener("click", async () => {
+    const code = $("#sec-2fa-enable-code").value.trim();
+    try {
+      await apiJson("/api/v1/auth/2fa/enable", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      });
+      if (state.user) state.user.totp_enabled = true;
+      $("#sec-2fa-enable-code").value = "";
+      updateAuthUI();
+      showToast("Autenticación en 2 Pasos (2FA) activada");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  $("#btn-2fa-disable")?.addEventListener("click", async () => {
+    const code = $("#sec-2fa-disable-code").value.trim();
+    try {
+      await apiJson("/api/v1/auth/2fa/disable", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      });
+      if (state.user) state.user.totp_enabled = false;
+      $("#sec-2fa-disable-code").value = "";
+      updateAuthUI();
+      showToast("Autenticación en 2 Pasos (2FA) desactivada");
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1429,7 +1660,7 @@ async function boot() {
 
   if (state.user) {
     showAppShell();
-    await Promise.all([evaluateControlCenter(), loadSavedMortgages()]);
+    await Promise.all([evaluateControlCenter(), loadSavedMortgages(), loadSavedScenarios()]);
     if (path === "/admin" && state.user.is_admin) {
       switchView("admin");
     } else {

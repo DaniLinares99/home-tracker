@@ -10,7 +10,7 @@ Plataforma SaaS y PWA FinTech para España centrada en la gestión integral del 
 - **Landing & SEO (`hometracker.es` / `www.hometracker.es`):** Cloudflare Workers Static Assets (`wrangler.jsonc` → `./landing`) + Cloudflare Web Analytics automático + Google Search Console (`sitemap.xml`).
 - **Backend API & PWA (`app.hometracker.es`):** Render Docker Web Service (`plan: free`, Frankfurt, Custom Domain directo CNAME + TLS ECDSA, `healthCheckPath: /health`) + UptimeRobot cada 5 min.
 - **Base de Datos:** Supabase PostgreSQL (`eu-central-1`, proyecto independiente `home-tracker`) con prefijo `ht_*`, RLS en todas las tablas y 0 avisos en Security Advisor.
-- **IA, Auth & Seguridad:** Gemini (`gemini-2.5-flash-lite`) Zero-PII con caché SHA-256 (Monitor IA + Auditor FEIN & Negociador Bancario) · sincronización diaria BCE/INE (Euríbor 12M, IPC, IRAV) vía GitHub Actions · Google OAuth 2.0 · verificación de correo por código de 6 dígitos (OTP) vía Resend · página de Seguridad, Guía contextual `?`, Visita Guiada interactiva y Panel Admin exclusivo.
+- **IA, Auth & Seguridad:** Gemini (`gemini-2.5-flash-lite`) Zero-PII con caché SHA-256 (Monitor IA + Auditor FEIN & Negociador Bancario) · sincronización diaria BCE/INE (Euríbor 12M, IPC, IRAV) vía GitHub Actions · Google OAuth 2.0 · verificación de correo y recuperación de contraseña por código de 6 dígitos (OTP) vía Resend · **2FA TOTP** (Google Authenticator/Authy, cifrado en reposo con Fernet) · revocación automática de sesiones al cambiar clave · auditoría `pip-audit` en CI · página de Seguridad, Guía contextual `?`, Visita Guiada interactiva y Panel Admin exclusivo.
 
 ## Stack Técnico
 - **Backend:** Python 3.12 · FastAPI · Pydantic v2 (`pydantic-settings`) · SQLAlchemy 2.0 · `psycopg` v3.

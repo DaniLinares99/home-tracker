@@ -39,6 +39,8 @@ class UserProfile(Base):
     full_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     preferred_lang: Mapped[str] = mapped_column(String(8), default="es", nullable=False)
     google_sub: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
+    totp_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     privacy_accepted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     privacy_accepted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),

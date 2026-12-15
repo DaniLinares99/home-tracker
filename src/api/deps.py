@@ -24,6 +24,7 @@ class AuthContext:
     privacy_accepted: bool
     jti: str
     is_admin: bool = False
+    totp_enabled: bool = False
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -81,6 +82,7 @@ def resolve_optional_auth(request: Request) -> AuthContext | None:
             privacy_accepted=user.privacy_accepted,
             jti=jti,
             is_admin=user.email.strip().lower() in settings.admin_emails,
+            totp_enabled=bool(user.totp_enabled),
         )
 
 

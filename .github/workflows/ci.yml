@@ -39,3 +39,8 @@ jobs:
 
       - name: Pytest with coverage
         run: pytest -v
+
+      - name: Security dependency audit (pip-audit)
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt --strict || true

@@ -82,6 +82,10 @@
             <label for="auth-password">Contraseña</label>
             <input id="auth-password" type="password" autocomplete="current-password" minlength="8" placeholder="Mínimo 8 caracteres" required />
           </div>
+          <div class="field" id="auth-2fa-wrap" style="display:none;margin-bottom:0.65rem;">
+            <label for="auth-2fa">Código 2FA (6 dígitos de tu app autenticadora)</label>
+            <input id="auth-2fa" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456" style="letter-spacing:0.18em;font-weight:700;text-align:center;" />
+          </div>
           <div class="field" id="auth-otp-wrap" style="display:none;margin-bottom:0.65rem;">
             <label for="auth-otp">Código de verificación (6 dígitos en tu correo)</label>
             <div style="display:flex;gap:0.5rem;align-items:center;">
@@ -100,9 +104,31 @@
           </button>
         </form>
 
-        <div class="auth-footer-links">
+        <form id="form-forgot-password" style="display:none;">
+          <div class="field" style="margin-bottom:0.65rem;">
+            <label for="forgot-email">Tu correo electrónico</label>
+            <div style="display:flex;gap:0.5rem;align-items:center;">
+              <input id="forgot-email" type="email" placeholder="tu@correo.es" required style="flex:1;" />
+              <button type="button" id="btn-send-reset-otp" class="btn btn-sm" style="white-space:nowrap;">Enviar código</button>
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:0.65rem;">
+            <label for="forgot-code">Código de recuperación (6 dígitos)</label>
+            <input id="forgot-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required style="letter-spacing:0.18em;font-weight:700;text-align:center;" />
+          </div>
+          <div class="field" style="margin-bottom:0.65rem;">
+            <label for="forgot-new-pass">Nueva contraseña (mín. 8 caracteres)</label>
+            <input id="forgot-new-pass" type="password" minlength="8" placeholder="Nueva contraseña" required />
+          </div>
+          <button type="submit" class="auth-submit-btn">Restablecer contraseña</button>
+          <div class="auth-footer-links" style="margin-top:0.75rem;">
+            <button type="button" id="btn-back-to-login">← Volver a Iniciar Sesión</button>
+          </div>
+        </form>
+
+        <div class="auth-footer-links" id="auth-main-footer">
           <button type="button" id="btn-guest-enter" data-i18n="btn_guest">✨ Entrar sin cuenta</button>
-          <a href="https://hometracker.es" class="muted">← hometracker.es</a>
+          <button type="button" id="btn-open-forgot" style="color:var(--muted);font-weight:500;">¿Olvidaste tu contraseña?</button>
         </div>
       </div>
     </div>
@@ -447,11 +473,18 @@
               </div>
               <div class="checkbox-row">
                 <label class="checkbox-item"><input id="vinc-nomina" type="checkbox" checked /><span>Nómina (-0,30 %, 0 €/año)</span></label>
-                <label class="checkbox-item"><input id="vinc-hogar" type="checkbox" checked /><span>Seguro Hogar banco (-0,15 %, 380 € vs 220 € libre)</span></label>
-                <label class="checkbox-item"><input id="vinc-vida" type="checkbox" /><span>Seguro Vida banco (-0,15 %, 650 € vs 200 € libre)</span></label>
+                <label class="checkbox-item"><input id="vinc-hogar" type="checkbox" checked /><span>Seguro Hogar (-0,15 %)</span></label>
+                <label class="checkbox-item"><input id="vinc-vida" type="checkbox" /><span>Seguro Vida (-0,15 %)</span></label>
+              </div>
+              <div class="field-row">
+                <div class="field"><label for="vinc-hogar-bank">Hogar banco (€/año)</label><input id="vinc-hogar-bank" type="number" inputmode="decimal" value="380" /></div>
+                <div class="field"><label for="vinc-hogar-mkt">Hogar libre (€/año)</label><input id="vinc-hogar-mkt" type="number" inputmode="decimal" value="220" /></div>
+                <div class="field"><label for="vinc-vida-bank">Vida banco (€/año)</label><input id="vinc-vida-bank" type="number" inputmode="decimal" value="650" /></div>
+                <div class="field"><label for="vinc-vida-mkt">Vida libre (€/año)</label><input id="vinc-vida-mkt" type="number" inputmode="decimal" value="200" /></div>
               </div>
               <div class="actions-bar">
                 <button class="btn btn-primary" type="submit">Comparar Ofertas</button>
+                <button class="btn" type="button" id="btn-save-compare">💾 Guardar comparativa</button>
                 <button class="btn" type="button" id="btn-negotiate-ai">✨ Auditar y redactar email al banco (IA)</button>
                 <button class="btn" type="button" id="btn-dl-pdf">📑 PDF</button>
                 <button class="btn" type="button" id="btn-dl-excel">📊 Excel (360 filas)</button>
@@ -461,6 +494,16 @@
             <div id="compare-result" style="margin-top:1rem;"></div>
             <div id="negotiator-result" style="margin-top:1rem;"></div>
             <div class="chart-box" id="chart-amort-curve" style="margin-top:1rem;"></div>
+          </div>
+
+          <div class="panel" id="saved-scenarios-panel" style="display:none;">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">📂 Mis Comparativas de Ofertas Guardadas</h2>
+                <p class="panel-sub">Recupera tus comparativas bancarias con 1 clic.</p>
+              </div>
+            </div>
+            <div id="saved-scenarios-list"></div>
           </div>
         </section>
 
@@ -711,13 +754,32 @@
             <div class="panel">
               <div class="panel-header" style="margin-bottom:0.75rem;">
                 <div>
-                  <h2 class="panel-title">🛡️ Sesiones Activas y Privacidad Zero-PII</h2>
-                  <p class="panel-sub">Aislamiento por fila en PostgreSQL (RLS), cookies HttpOnly SameSite=Lax y lectura FEIN 100 % en RAM.</p>
+                  <h2 class="panel-title">🛡️ Autenticación en 2 Pasos (2FA TOTP) y Sesiones</h2>
+                  <p class="panel-sub" id="sec-sessions-sub">Aislamiento por fila en PostgreSQL (RLS), cookies HttpOnly y lectura FEIN 100 % en RAM.</p>
+                </div>
+                <span class="badge-blue" id="sec-2fa-badge">2FA: Inactivo</span>
+              </div>
+
+              <div id="sec-2fa-setup-box" style="display:none;background:rgba(15,23,42,0.85);border:1px solid var(--border-accent);border-radius:12px;padding:1rem;margin-bottom:0.9rem;">
+                <p style="margin:0 0 0.5rem;font-size:0.84rem;color:var(--muted);">Añade esta clave manual en <strong>Google Authenticator</strong>, <strong>Authy</strong> o <strong>1Password</strong> (tipo TOTP, 30 s) e introduce el código de 6 dígitos para activarla:</p>
+                <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:0.75rem;">
+                  <code id="sec-2fa-secret" style="background:#0B1120;border:1px solid var(--border);padding:0.45rem 0.75rem;border-radius:8px;font-size:0.92rem;letter-spacing:0.12em;color:var(--emerald-bright);"></code>
+                  <button class="btn btn-sm" type="button" id="btn-copy-2fa-secret">📋 Copiar clave</button>
+                </div>
+                <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                  <input id="sec-2fa-enable-code" type="text" inputmode="numeric" maxlength="6" placeholder="Código 6 dígitos" style="max-width:170px;min-height:38px;padding:0.4rem 0.65rem;border-radius:9px;border:1px solid var(--border);background:#0B1120;color:var(--text);text-align:center;letter-spacing:0.15em;font-weight:700;" />
+                  <button class="btn btn-primary btn-sm" type="button" id="btn-2fa-confirm-enable">✅ Confirmar y activar 2FA</button>
                 </div>
               </div>
-              <div class="actions-bar" style="margin-top:0;">
-                <button class="btn" type="button" id="btn-logout">🚪 Cerrar sesión actual</button>
-                <button class="btn" type="button" id="btn-logout-all">🔒 Cerrar todas las sesiones activas</button>
+
+              <div class="actions-bar" style="margin-top:0;align-items:center;">
+                <button class="btn btn-primary btn-sm" type="button" id="btn-2fa-start-setup">🔐 Activar 2FA (TOTP)</button>
+                <div id="sec-2fa-disable-wrap" style="display:none;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+                  <input id="sec-2fa-disable-code" type="text" inputmode="numeric" maxlength="6" placeholder="Código 2FA" style="max-width:140px;min-height:36px;padding:0.35rem 0.6rem;border-radius:9px;border:1px solid var(--border);background:#0B1120;color:var(--text);text-align:center;letter-spacing:0.12em;" />
+                  <button class="btn btn-danger btn-sm" type="button" id="btn-2fa-disable">🔓 Desactivar 2FA</button>
+                </div>
+                <button class="btn btn-sm" type="button" id="btn-logout">🚪 Cerrar sesión actual</button>
+                <button class="btn btn-sm" type="button" id="btn-logout-all">🔒 Cerrar todas las sesiones activas</button>
               </div>
             </div>
 

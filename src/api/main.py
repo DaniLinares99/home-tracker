@@ -41,7 +41,7 @@ from src.database import (
 )
 from src.fein_parser import EncryptedPDFError, FeinParserError, parse_fein_pdf
 from src.macro_rates import get_macro_rates_snapshot, sync_official_macro_rates
-from src.mailer import send_verification_otp_email
+from src.mailer import send_password_reset_otp_email, send_verification_otp_email
 from src.models import (
     ActiveMortgageInput,
     ActiveMortgageSnapshot,
@@ -54,6 +54,7 @@ from src.models import (
     EuriborStressRequest,
     EuriborStressResult,
     FeinParsedOffer,
+    ForgotPasswordRequest,
     InvestorYieldRequest,
     InvestorYieldResult,
     LoginRequest,
@@ -73,11 +74,13 @@ from src.models import (
     RegisterRequest,
     RentalUpdateRequest,
     RentalUpdateResult,
+    ResetPasswordRequest,
     SavedScenarioCreate,
     SavedScenarioOut,
     SendVerificationCodeRequest,
     SubrogationRequest,
     SubrogationResult,
+    TotpCodeRequest,
     UpdateProfileRequest,
     UserProfileOut,
 )
@@ -98,12 +101,17 @@ from src.mortgage import (
 from src.negotiator import generate_negotiation_package
 from src.report import generate_mortgage_excel, generate_mortgage_pdf
 from src.security import (
+    build_totp_uri,
     create_session_token,
+    decrypt_secret,
+    encrypt_secret,
     generate_id,
+    generate_totp_secret,
     hash_password,
     is_valid_csrf_origin,
     sha256_zero_pii,
     verify_password,
+    verify_totp_code,
 )
 
 logger = logging.getLogger("hometracker")
@@ -301,6 +309,7 @@ def create_app(
                 privacy_accepted=ctx.privacy_accepted,
                 google_oauth_enabled=cfg.google_oauth_enabled,
                 is_admin=ctx.is_admin,
+                totp_enabled=ctx.totp_enabled,
             ).model_dump(),
             "google_oauth_enabled": cfg.google_oauth_enabled,
             "email_verification_required": cfg.email_verification_required,
@@ -499,6 +508,8 @@ def create_app(
         window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
 
         auth_failed = False
+        totp_required = False
+        totp_invalid = False
         with db.session() as session:
             failed_count = session.execute(
                 select(func.count(LoginAttempt.id)).where(
@@ -520,7 +531,16 @@ def create_app(
             if user is None or not verify_password(payload.password, user.password_hash):
                 session.add(LoginAttempt(subject_hash=subject_hash, succeeded=False))
                 auth_failed = True
-            else:
+            elif user.totp_enabled and user.totp_secret_enc:
+                if not payload.totp_code.strip():
+                    totp_required = True
+                else:
+                    secret_b32 = decrypt_secret(user.totp_secret_enc, cfg.secret_key)
+                    if not secret_b32 or not verify_totp_code(secret_b32, payload.totp_code):
+                        session.add(LoginAttempt(subject_hash=subject_hash, succeeded=False))
+                        totp_invalid = True
+
+            if not auth_failed and not totp_required and not totp_invalid and user is not None:
                 # Session rotation: revoke previous cookie jti if present
                 old_cookie = request.cookies.get(cfg.session_cookie_name)
                 if old_cookie:
@@ -561,12 +581,25 @@ def create_app(
                     privacy_accepted=user.privacy_accepted,
                     google_oauth_enabled=cfg.google_oauth_enabled,
                     is_admin=user.email.strip().lower() in cfg.admin_emails,
+                    totp_enabled=bool(user.totp_enabled),
                 )
 
         if auth_failed:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Credenciales inválidas.",
+            )
+        if totp_required:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Código 2FA requerido. Introduce los 6 dígitos de tu app autenticadora.",
+                headers={"X-2FA-Required": "true"},
+            )
+        if totp_invalid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Código 2FA incorrecto.",
+                headers={"X-2FA-Required": "true"},
             )
 
         _set_session_cookie(response, token, cfg)
@@ -756,6 +789,7 @@ def create_app(
                     privacy_accepted=user.privacy_accepted,
                     google_oauth_enabled=cfg.google_oauth_enabled,
                     is_admin=auth.is_admin,
+                    totp_enabled=bool(user.totp_enabled),
                 ).model_dump(),
             }
 
@@ -764,8 +798,8 @@ def create_app(
         payload: ChangePasswordRequest,
         auth: AuthDep,
         db: DbDep,
-    ) -> dict[str, bool]:
-        """Verify current password (when set) and update to a new scrypt hash."""
+    ) -> dict[str, Any]:
+        """Verify current password, update hash, and revoke all other active sessions."""
         with db.session(tenant_user_id=auth.user_id) as session:
             user = session.execute(
                 select(UserProfile).where(UserProfile.id == auth.user_id),
@@ -780,8 +814,249 @@ def create_app(
                     detail="La contraseña actual no es correcta.",
                 )
             user.password_hash = hash_password(payload.new_password)
-            session.add(AuditLog(user_id=auth.user_id, action="change_password", detail="ok"))
-        return {"updated": True}
+            # Revoke all OTHER active sessions for this user
+            session.execute(
+                update(UserSession)
+                .where(
+                    UserSession.user_id == auth.user_id,
+                    UserSession.jti != auth.jti,
+                    UserSession.revoked.is_(False),
+                )
+                .values(revoked=True),
+            )
+            session.add(
+                AuditLog(
+                    user_id=auth.user_id,
+                    action="change_password",
+                    detail="other_sessions_revoked",
+                ),
+            )
+        return {"updated": True, "other_sessions_revoked": True}
+
+    @app.post("/api/v1/auth/forgot-password")
+    def auth_forgot_password(
+        payload: ForgotPasswordRequest,
+        request: Request,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """Send a 6-digit password reset OTP (no user enumeration)."""
+        normalized_email = str(payload.email).strip().lower()
+        ip_addr = _client_ip(request)
+        rate_hash = sha256_zero_pii(f"reset|{normalized_email}|{ip_addr}", cfg.secret_key)
+        window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
+        reset_key = f"reset:{normalized_email}"
+        code_to_send: str | None = None
+
+        with db.session() as session:
+            recent = session.execute(
+                select(func.count(LoginAttempt.id)).where(
+                    LoginAttempt.subject_hash == rate_hash,
+                    LoginAttempt.attempted_at >= window_start,
+                ),
+            ).scalar_one()
+            if recent >= 5:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Demasiadas solicitudes de recuperación. Espera unos minutos.",
+                )
+            session.add(LoginAttempt(subject_hash=rate_hash, succeeded=True))
+
+            user = session.execute(
+                select(UserProfile).where(UserProfile.email == normalized_email),
+            ).scalar_one_or_none()
+            if user is not None:
+                code = f"{secrets.randbelow(1_000_000):06d}"
+                code_hash = sha256_zero_pii(f"reset:{normalized_email}:{code}", cfg.secret_key)
+                now = datetime.now(UTC)
+                expires_at = now + timedelta(minutes=15)
+                existing_otp = session.execute(
+                    select(EmailVerification).where(EmailVerification.email == reset_key),
+                ).scalar_one_or_none()
+                if existing_otp is None:
+                    session.add(
+                        EmailVerification(
+                            email=reset_key,
+                            code_hash=code_hash,
+                            expires_at=expires_at,
+                            attempts=0,
+                            created_at=now,
+                        ),
+                    )
+                else:
+                    existing_otp.code_hash = code_hash
+                    existing_otp.expires_at = expires_at
+                    existing_otp.attempts = 0
+                    existing_otp.created_at = now
+                code_to_send = code
+
+        if code_to_send is not None:
+            send_password_reset_otp_email(
+                to_email=normalized_email,
+                code=code_to_send,
+                lang=payload.preferred_lang,
+                settings=cfg,
+            )
+        return {"sent": True, "expires_in_minutes": 15}
+
+    @app.post("/api/v1/auth/reset-password")
+    def auth_reset_password(
+        payload: ResetPasswordRequest,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        """Verify 6-digit reset OTP, update password, and revoke all active sessions."""
+        normalized_email = str(payload.email).strip().lower()
+        reset_key = f"reset:{normalized_email}"
+        code_clean = payload.reset_code.strip()
+        otp_error: str | None = None
+
+        with db.session() as session:
+            otp_row = session.execute(
+                select(EmailVerification).where(EmailVerification.email == reset_key),
+            ).scalar_one_or_none()
+            if otp_row is None:
+                otp_error = "Código de recuperación inválido o expirado."
+            else:
+                exp = otp_row.expires_at
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=UTC)
+                if exp <= datetime.now(UTC):
+                    otp_error = "El código de recuperación ha caducado. Solicita uno nuevo."
+                elif otp_row.attempts >= 5:
+                    otp_error = "Demasiados intentos fallidos. Solicita un código nuevo."
+                else:
+                    expected_hash = sha256_zero_pii(
+                        f"reset:{normalized_email}:{code_clean}",
+                        cfg.secret_key,
+                    )
+                    if not hmac.compare_digest(otp_row.code_hash, expected_hash):
+                        otp_row.attempts += 1
+                        otp_error = "Código de recuperación incorrecto."
+                    else:
+                        user = session.execute(
+                            select(UserProfile).where(UserProfile.email == normalized_email),
+                        ).scalar_one_or_none()
+                        if user is None:
+                            otp_error = "Cuenta no encontrada."
+                        else:
+                            user.password_hash = hash_password(payload.new_password)
+                            session.execute(
+                                update(UserSession)
+                                .where(UserSession.user_id == user.id)
+                                .values(revoked=True),
+                            )
+                            session.delete(otp_row)
+                            session.add(
+                                AuditLog(
+                                    user_id=user.id,
+                                    action="reset_password",
+                                    detail="all_sessions_revoked",
+                                ),
+                            )
+
+        if otp_error is not None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=otp_error)
+        return {"reset": True}
+
+    @app.get("/api/v1/auth/sessions")
+    def auth_list_sessions(
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """List active non-revoked sessions for the authenticated user."""
+        now = datetime.now(UTC)
+        with db.session(tenant_user_id=auth.user_id) as session:
+            rows = (
+                session.execute(
+                    select(UserSession)
+                    .where(
+                        UserSession.user_id == auth.user_id,
+                        UserSession.revoked.is_(False),
+                        UserSession.expires_at > now,
+                    )
+                    .order_by(UserSession.created_at.desc()),
+                )
+                .scalars()
+                .all()
+            )
+            items = [
+                {
+                    "created_at": r.created_at.isoformat(),
+                    "expires_at": r.expires_at.isoformat(),
+                    "is_current": r.jti == auth.jti,
+                }
+                for r in rows
+            ]
+        return {"active_count": len(items), "sessions": items}
+
+    @app.post("/api/v1/auth/2fa/setup")
+    def auth_2fa_setup(
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, str]:
+        """Generate a new TOTP secret, store it encrypted, and return setup URI."""
+        secret_b32 = generate_totp_secret()
+        encrypted = encrypt_secret(secret_b32, cfg.secret_key)
+        with db.session(tenant_user_id=auth.user_id) as session:
+            user = session.execute(
+                select(UserProfile).where(UserProfile.id == auth.user_id),
+            ).scalar_one()
+            user.totp_secret_enc = encrypted
+            user.totp_enabled = False
+            session.add(AuditLog(user_id=auth.user_id, action="2fa_setup_started", detail="totp"))
+        return {
+            "secret_base32": secret_b32,
+            "otpauth_uri": build_totp_uri(secret_b32, auth.email),
+        }
+
+    @app.post("/api/v1/auth/2fa/enable")
+    def auth_2fa_enable(
+        payload: TotpCodeRequest,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        """Verify a 6-digit TOTP code and activate 2FA on the account."""
+        with db.session(tenant_user_id=auth.user_id) as session:
+            user = session.execute(
+                select(UserProfile).where(UserProfile.id == auth.user_id),
+            ).scalar_one()
+            if not user.totp_secret_enc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Primero genera una clave secreta 2FA.",
+                )
+            secret_b32 = decrypt_secret(user.totp_secret_enc, cfg.secret_key)
+            if not secret_b32 or not verify_totp_code(secret_b32, payload.code):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Código 2FA inválido. Verifica la hora de tu móvil.",
+                )
+            user.totp_enabled = True
+            session.add(AuditLog(user_id=auth.user_id, action="2fa_enabled", detail="totp"))
+        return {"totp_enabled": True}
+
+    @app.post("/api/v1/auth/2fa/disable")
+    def auth_2fa_disable(
+        payload: TotpCodeRequest,
+        auth: AuthDep,
+        db: DbDep,
+    ) -> dict[str, bool]:
+        """Verify a 6-digit TOTP code and disable 2FA on the account."""
+        with db.session(tenant_user_id=auth.user_id) as session:
+            user = session.execute(
+                select(UserProfile).where(UserProfile.id == auth.user_id),
+            ).scalar_one()
+            if not user.totp_enabled or not user.totp_secret_enc:
+                return {"totp_enabled": False}
+            secret_b32 = decrypt_secret(user.totp_secret_enc, cfg.secret_key)
+            if not secret_b32 or not verify_totp_code(secret_b32, payload.code):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Código 2FA incorrecto para desactivar.",
+                )
+            user.totp_enabled = False
+            user.totp_secret_enc = None
+            session.add(AuditLog(user_id=auth.user_id, action="2fa_disabled", detail="totp"))
+        return {"totp_enabled": False}
 
     @app.get("/api/v1/auth/gdpr/export")
     def gdpr_export(

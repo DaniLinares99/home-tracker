@@ -6,8 +6,12 @@ import base64
 import hashlib
 import hmac
 import secrets
+import struct
+import time
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
+
+from cryptography.fernet import Fernet, InvalidToken
 
 SCRYPT_N = 16384
 SCRYPT_R = 8
@@ -137,3 +141,62 @@ def is_valid_csrf_origin(
     if not candidate:
         return False
     return candidate in normalized_allowed
+
+
+def _fernet_from_key(secret_key: str) -> Fernet:
+    key_bytes = hashlib.sha256(f"ht-fernet:{secret_key}".encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key_bytes))
+
+
+def encrypt_secret(plaintext: str, secret_key: str) -> str:
+    """Encrypt a sensitive string (e.g., TOTP secret) at rest using Fernet."""
+    return _fernet_from_key(secret_key).encrypt(plaintext.encode("utf-8")).decode("ascii")
+
+
+def decrypt_secret(ciphertext: str, secret_key: str) -> str:
+    """Decrypt a Fernet-encrypted string; returns empty string if invalid."""
+    try:
+        return _fernet_from_key(secret_key).decrypt(ciphertext.encode("ascii")).decode("utf-8")
+    except (InvalidToken, ValueError, TypeError):
+        return ""
+
+
+def generate_totp_secret() -> str:
+    """Generate a 160-bit RFC 6238 Base32 TOTP secret (compatible with Google Authenticator)."""
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+
+def totp_code_at(secret_b32: str, counter: int) -> str:
+    """Compute a 6-digit RFC 6238 TOTP code for a given 30-second time step counter."""
+    padded = secret_b32.strip().upper()
+    rem = len(padded) % 8
+    if rem:
+        padded += "=" * (8 - rem)
+    key = base64.b32decode(padded, casefold=True)
+    msg = struct.pack(">Q", counter)
+    digest = hmac.new(key, msg, hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    binary = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
+    return f"{binary % 1_000_000:06d}"
+
+
+def verify_totp_code(secret_b32: str, code: str, *, window: int = 1) -> bool:
+    """Verify a 6-digit TOTP code allowing ±window 30-second steps."""
+    clean = code.strip().replace(" ", "")
+    if len(clean) != 6 or not clean.isdigit():
+        return False
+    now_step = int(time.time() // 30)
+    for delta in range(-window, window + 1):
+        try:
+            expected = totp_code_at(secret_b32, now_step + delta)
+        except Exception:
+            return False
+        if hmac.compare_digest(clean, expected):
+            return True
+    return False
+
+
+def build_totp_uri(secret_b32: str, email: str, issuer: str = "HomeTracker") -> str:
+    """Build an otpauth:// URI for Google Authenticator / Authy / 1Password."""
+    label = quote(f"{issuer}:{email}")
+    return f"otpauth://totp/{label}?secret={secret_b32}&issuer={quote(issuer)}&digits=6&period=30"

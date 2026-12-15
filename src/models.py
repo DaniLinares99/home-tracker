@@ -591,10 +591,11 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    """Email + password login payload."""
+    """Email + password (+ optional 6-digit 2FA TOTP) login payload."""
 
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+    totp_code: str = Field(default="", max_length=12)
 
 
 class UserProfileOut(BaseModel):
@@ -607,6 +608,7 @@ class UserProfileOut(BaseModel):
     privacy_accepted: bool
     google_oauth_enabled: bool = False
     is_admin: bool = False
+    totp_enabled: bool = False
 
 
 class AdminEuriborUpdate(BaseModel):
@@ -713,3 +715,24 @@ class ChangePasswordRequest(BaseModel):
 
     current_password: str = Field(default="", max_length=128)
     new_password: str = Field(min_length=8, max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Request a 6-digit password reset OTP via email."""
+
+    email: EmailStr
+    preferred_lang: Literal["es", "en"] = "es"
+
+
+class ResetPasswordRequest(BaseModel):
+    """Reset password using a 6-digit email OTP."""
+
+    email: EmailStr
+    reset_code: str = Field(min_length=6, max_length=12)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class TotpCodeRequest(BaseModel):
+    """6-digit TOTP verification code for enabling or disabling 2FA."""
+
+    code: str = Field(min_length=6, max_length=12)

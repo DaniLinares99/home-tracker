@@ -448,3 +448,98 @@ def test_email_otp_verification_flow(
     )
     assert r_ok_pw.status_code == 200
     assert r_ok_pw.json()["updated"] is True
+    assert r_ok_pw.json()["other_sessions_revoked"] is True
+
+    # Active sessions listing
+    r_sess = client.get("/api/v1/auth/sessions")
+    assert r_sess.status_code == 200
+    assert r_sess.json()["active_count"] == 1
+
+    # 2FA TOTP Setup -> Enable -> Login requires 2FA -> Disable
+    import time
+
+    from src.security import totp_code_at
+
+    r_2fa_setup = client.post("/api/v1/auth/2fa/setup", headers={"Origin": ORIGIN})
+    assert r_2fa_setup.status_code == 200
+    secret_b32 = r_2fa_setup.json()["secret_base32"]
+    assert "otpauth://totp/" in r_2fa_setup.json()["otpauth_uri"]
+
+    valid_totp = totp_code_at(secret_b32, int(time.time() // 30))
+    r_2fa_en = client.post(
+        "/api/v1/auth/2fa/enable",
+        headers={"Origin": ORIGIN},
+        json={"code": valid_totp},
+    )
+    assert r_2fa_en.status_code == 200
+    assert r_2fa_en.json()["totp_enabled"] is True
+
+    # Login from another client without TOTP -> 401 + X-2FA-Required header
+    client2 = TestClient(app)
+    r_no_2fa = client2.post(
+        "/api/v1/auth/login",
+        json={"email": "nuevo@example.es", "password": "NewStrongPassword123!"},
+    )
+    assert r_no_2fa.status_code == 401
+    assert r_no_2fa.headers.get("x-2fa-required") == "true"
+
+    # Login with valid TOTP succeeds
+    r_with_2fa = client2.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "nuevo@example.es",
+            "password": "NewStrongPassword123!",
+            "totp_code": valid_totp,
+        },
+    )
+    assert r_with_2fa.status_code == 200
+    assert r_with_2fa.json()["user"]["totp_enabled"] is True
+
+    # Disable 2FA
+    r_2fa_dis = client.post(
+        "/api/v1/auth/2fa/disable",
+        headers={"Origin": ORIGIN},
+        json={"code": valid_totp},
+    )
+    assert r_2fa_dis.status_code == 200
+    assert r_2fa_dis.json()["totp_enabled"] is False
+
+    # Forgot & Reset Password flow via 6-digit email OTP
+    reset_codes: list[str] = []
+
+    def _fake_reset_otp(
+        *,
+        to_email: str,
+        code: str,
+        lang: str = "es",
+        settings: Settings | None = None,
+    ) -> bool:
+        assert to_email == "nuevo@example.es"
+        assert len(code) == 6 and code.isdigit()
+        assert lang == "es"
+        assert settings is not None
+        reset_codes.append(code)
+        return True
+
+    monkeypatch.setattr("src.api.main.send_password_reset_otp_email", _fake_reset_otp)
+    r_fg = client.post(
+        "/api/v1/auth/forgot-password",
+        headers={"Origin": ORIGIN},
+        json={"email": "nuevo@example.es", "preferred_lang": "es"},
+    )
+    assert r_fg.status_code == 200
+    assert len(reset_codes) == 1
+
+    r_rst = client.post(
+        "/api/v1/auth/reset-password",
+        headers={"Origin": ORIGIN},
+        json={
+            "email": "nuevo@example.es",
+            "reset_code": reset_codes[0],
+            "new_password": "ResetPassword999!",
+        },
+    )
+    assert r_rst.status_code == 200
+    assert r_rst.json()["reset"] is True
+    # Previous sessions were revoked on password reset
+    assert client.get("/api/v1/auth/me").json()["authenticated"] is False
