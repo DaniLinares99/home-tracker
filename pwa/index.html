@@ -8,11 +8,107 @@
   <title>HomeTracker — Mi Hipoteca · Tracker FinTech Suite</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="stylesheet" href="/css/app.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Desktop Fixed Sidebar -->
+  <!-- =====================================================================
+       Dedicated Split-Screen Auth Gate (FiscalTracker Suite Standard)
+       ===================================================================== -->
+  <section id="auth-screen" class="auth-screen" aria-label="Acceso a HomeTracker">
+    <div class="auth-grid">
+      <div>
+        <div class="auth-eyebrow">RGPD · PostgreSQL RLS · LCCI España</div>
+        <div class="auth-brand-hero">
+          <img src="/icon.svg" alt="HomeTracker" />
+          <h1>HomeTracker</h1>
+        </div>
+        <p class="auth-lead" data-i18n="auth_lead">
+          Control integral de tu compra de vivienda, comparativa privada de ofertas FEIN y monitorización proactiva de tu hipoteca viva con precisión Decimal.
+        </p>
+        <div class="auth-highlights">
+          <div class="auth-hi-card">
+            <strong>🔒 FEIN en RAM</strong>
+            <span>Lectura Zero-PII en memoria sin guardar archivos ni datos.</span>
+          </div>
+          <div class="auth-hi-card">
+            <strong>🤖 Asistente IA</strong>
+            <span>Alertas de Euríbor, amortización LCCI y subrogación (&lt;36m).</span>
+          </div>
+          <div class="auth-hi-card">
+            <strong>🏛️ 19 CCAA + Obra</strong>
+            <span>ITP, IVA/IGIC/IPSI, AJD y cronograma sobre plano en Decimal.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-card-top">
+          <div class="auth-card-brand">
+            <img src="/icon.svg" alt="HomeTracker" />
+            <span>HomeTracker</span>
+          </div>
+          <div class="lang-seg">
+            <button type="button" id="auth-lang-es" class="active">ES</button>
+            <button type="button" id="auth-lang-en">EN</button>
+          </div>
+        </div>
+
+        <button type="button" id="btn-auth-demo" class="auth-quick-btn">
+          <span>⚡</span><span data-i18n="auth_demo_btn">Probar Demo Interactiva (1 clic)</span>
+        </button>
+
+        <a href="/api/v1/auth/google/start" id="btn-auth-google" class="auth-quick-btn">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
+            <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+            <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
+          </svg>
+          <span data-i18n="auth_google_btn">Continuar con Google</span>
+        </a>
+
+        <div class="auth-tabs" role="tablist">
+          <button type="button" id="tab-signin" class="active" data-i18n="tab_signin">Iniciar Sesión</button>
+          <button type="button" id="tab-signup" data-i18n="tab_signup">Crear Cuenta</button>
+        </div>
+
+        <form id="form-auth-screen">
+          <div class="field" id="auth-name-wrap" style="display:none;margin-bottom:0.65rem;">
+            <label for="auth-fullname">Nombre</label>
+            <input id="auth-fullname" type="text" autocomplete="name" placeholder="Tu nombre" />
+          </div>
+          <div class="field" style="margin-bottom:0.65rem;">
+            <label for="auth-email">Correo electrónico</label>
+            <input id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.es" required />
+          </div>
+          <div class="field" style="margin-bottom:0.5rem;">
+            <label for="auth-password">Contraseña</label>
+            <input id="auth-password" type="password" autocomplete="current-password" minlength="8" placeholder="Mínimo 8 caracteres" required />
+          </div>
+          <div class="checkbox-row" id="auth-rgpd-wrap" style="display:none;margin:0.5rem 0;">
+            <label class="checkbox-item">
+              <input id="auth-rgpd" type="checkbox" />
+              <span>Acepto la <a href="https://hometracker.es/privacidad.html" target="_blank" rel="noopener noreferrer" style="color:var(--emerald-bright);">Política de Privacidad (RGPD)</a></span>
+            </label>
+          </div>
+          <button type="submit" id="btn-auth-screen-submit" class="auth-submit-btn" data-i18n="btn_enter_safe">
+            Entrar en mi espacio seguro
+          </button>
+        </form>
+
+        <div class="auth-footer-links">
+          <button type="button" id="btn-guest-enter" data-i18n="btn_guest">✨ Entrar sin cuenta</button>
+          <a href="https://hometracker.es" class="muted">← hometracker.es</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       Main PWA Shell
+       ===================================================================== -->
+  <div id="app-shell" class="app-shell">
     <aside class="sidebar" aria-label="Navegación principal">
       <div class="brand">
         <img src="/icon.svg" alt="HomeTracker" />
@@ -49,26 +145,32 @@
         <span>📈</span><span data-i18n="nav_investor">Modo Inversor (IRPF)</span>
       </button>
 
+      <!-- Exclusive Admin Nav (Hidden for everyone except dani.28500@hotmail.com) -->
+      <div id="nav-admin-sep" class="nav-separator" style="display:none;" role="separator"></div>
+      <button id="nav-admin-btn" class="nav-btn" data-view="admin" type="button" style="display:none;">
+        <span>👑</span><span>Panel Admin</span>
+      </button>
+
       <div class="sidebar-footer">
         <div class="suite-switcher">
           <span>Tracker Suite</span>
           <a href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer">FiscalTracker ↗</a>
         </div>
         <button id="btn-auth-sidebar" class="btn btn-sm" type="button" data-i18n="btn_account">
-          Cuenta / Guardar
+          Cuenta / RGPD
         </button>
       </div>
     </aside>
 
-    <!-- Main Area -->
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
+          <img class="topbar-logo-mobile" src="/icon.svg" alt="HomeTracker" />
           <h1 class="topbar-title" id="topbar-title" data-i18n="nav_control">Centro de Control + IA</h1>
           <span class="badge-green" id="demo-badge" style="display:none;">DEMO</span>
         </div>
         <div class="topbar-actions">
-          <button id="btn-demo" class="btn btn-sm" type="button" title="Cargar caso Demo Madrid">⚡ Demo</button>
+          <button id="btn-demo" class="btn btn-sm" type="button" title="Cargar caso Demo Madrid">⚡</button>
           <button id="btn-privacy" class="btn btn-sm" type="button" title="Modo Privacidad (tecla P)">👁️</button>
           <button id="btn-lang" class="btn btn-sm" type="button" title="Cambiar idioma ES/EN">ES</button>
           <button id="btn-account-top" class="btn btn-primary btn-sm" type="button" data-i18n="btn_login">Entrar</button>
@@ -113,11 +215,22 @@
             <div class="panel-header">
               <div>
                 <h2 class="panel-title" data-i18n="ai_monitor_title">🤖 Asistente IA de Monitorización Proactiva</h2>
-                <p class="panel-sub" data-i18n="ai_monitor_sub">Alertas automáticas de amortización, subrogación (<36m) y riesgo de subida de Euríbor.</p>
+                <p class="panel-sub" data-i18n="ai_monitor_sub">Alertas automáticas de amortización, subrogación (&lt;36m) y riesgo de subida de Euríbor.</p>
               </div>
               <span class="badge-blue" id="euribor-ref-badge">Euríbor ref: 2,45 %</span>
             </div>
             <div id="ai-alerts-list"></div>
+          </div>
+
+          <!-- Saved Active Mortgages (Visible when logged in) -->
+          <div class="panel" id="saved-mortgages-panel" style="display:none;">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">💾 Mis Hipotecas Guardadas</h2>
+                <p class="panel-sub">Haz clic en cualquier hipoteca para cargarla y monitorizarla.</p>
+              </div>
+            </div>
+            <div id="saved-mortgages-list"></div>
           </div>
 
           <div class="panel">
@@ -139,11 +252,11 @@
                 </div>
                 <div class="field">
                   <label for="am-capital">Capital inicial (€)</label>
-                  <input id="am-capital" type="number" step="1000" value="224000" required />
+                  <input id="am-capital" type="number" inputmode="decimal" step="1000" value="224000" required />
                 </div>
                 <div class="field">
                   <label for="am-months">Plazo (meses)</label>
-                  <input id="am-months" type="number" value="360" required />
+                  <input id="am-months" type="number" inputmode="numeric" value="360" required />
                 </div>
               </div>
               <div class="field-row">
@@ -157,15 +270,15 @@
                 </div>
                 <div class="field">
                   <label for="am-tin">TIN actual (%)</label>
-                  <input id="am-tin" type="number" step="0.05" value="3.40" required />
+                  <input id="am-tin" type="number" inputmode="decimal" step="0.05" value="3.40" required />
                 </div>
                 <div class="field">
                   <label for="am-spread">Diferencial (%)</label>
-                  <input id="am-spread" type="number" step="0.05" value="0.75" required />
+                  <input id="am-spread" type="number" inputmode="decimal" step="0.05" value="0.75" required />
                 </div>
                 <div class="field">
                   <label for="am-income">Ingresos netos mensuales (€)</label>
-                  <input id="am-income" type="number" step="100" value="3200" required />
+                  <input id="am-income" type="number" inputmode="decimal" step="100" value="3200" required />
                 </div>
               </div>
               <div class="checkbox-row">
@@ -177,7 +290,9 @@
               <div class="actions-bar">
                 <button class="btn btn-primary" type="submit" data-i18n="btn_evaluate">Analizar y Monitorizar</button>
                 <button class="btn" type="button" id="btn-save-active">💾 Guardar en mi cuenta</button>
-                <button class="btn" type="button" id="btn-copy-control">📋 Copiar resumen</button>
+                <button class="btn" type="button" id="btn-copy-control">📋 Copiar</button>
+                <button class="btn" type="button" id="btn-dl-pdf-ctrl">📑 PDF</button>
+                <button class="btn" type="button" id="btn-dl-excel-ctrl">📊 Excel</button>
               </div>
             </form>
           </div>
@@ -207,7 +322,7 @@
               <div class="field-row">
                 <div class="field">
                   <label for="pp-price">Precio de la vivienda (€)</label>
-                  <input id="pp-price" type="number" step="1000" value="280000" required />
+                  <input id="pp-price" type="number" inputmode="decimal" step="1000" value="280000" required />
                 </div>
                 <div class="field">
                   <label for="pp-ccaa">Comunidad Autónoma</label>
@@ -252,16 +367,16 @@
             </div>
             <form id="form-offplan">
               <div class="field-row">
-                <div class="field"><label for="op-price">Precio vivienda (€)</label><input id="op-price" type="number" value="280000" /></div>
-                <div class="field"><label for="op-res">Reserva (€)</label><input id="op-res" type="number" value="3000" /></div>
-                <div class="field"><label for="op-contract">Contrato privado (%)</label><input id="op-contract" type="number" value="10" /></div>
-                <div class="field"><label for="op-const">Durante obra (%)</label><input id="op-const" type="number" value="10" /></div>
+                <div class="field"><label for="op-price">Precio vivienda (€)</label><input id="op-price" type="number" inputmode="decimal" value="280000" /></div>
+                <div class="field"><label for="op-res">Reserva (€)</label><input id="op-res" type="number" inputmode="decimal" value="3000" /></div>
+                <div class="field"><label for="op-contract">Contrato privado (%)</label><input id="op-contract" type="number" inputmode="decimal" value="10" /></div>
+                <div class="field"><label for="op-const">Durante obra (%)</label><input id="op-const" type="number" inputmode="decimal" value="10" /></div>
               </div>
               <div class="field-row">
-                <div class="field"><label for="op-months">Meses de obra</label><input id="op-months" type="number" value="24" /></div>
-                <div class="field"><label for="op-paid">Meses ya pagados</label><input id="op-paid" type="number" value="6" /></div>
-                <div class="field"><label for="op-rent">Alquiler actual (€/mes)</label><input id="op-rent" type="number" value="950" /></div>
-                <div class="field"><label for="op-income">Ingresos netos (€/mes)</label><input id="op-income" type="number" value="3200" /></div>
+                <div class="field"><label for="op-months">Meses de obra</label><input id="op-months" type="number" inputmode="numeric" value="24" /></div>
+                <div class="field"><label for="op-paid">Meses ya pagados</label><input id="op-paid" type="number" inputmode="numeric" value="6" /></div>
+                <div class="field"><label for="op-rent">Alquiler actual (€/mes)</label><input id="op-rent" type="number" inputmode="decimal" value="950" /></div>
+                <div class="field"><label for="op-income">Ingresos netos (€/mes)</label><input id="op-income" type="number" inputmode="decimal" value="3200" /></div>
               </div>
               <div class="actions-bar">
                 <button class="btn btn-primary" type="submit">Generar Cronograma de Obra</button>
@@ -272,7 +387,7 @@
           </div>
         </section>
 
-        <!-- VIEW 3: Simulador, TAE Real y Comparador FEIN -->
+        <!-- VIEW 3: Simulador, TAE Real, Vinculaciones y Comparador FEIN -->
         <section id="view-comparador" class="view-section">
           <div class="panel">
             <div class="panel-header">
@@ -292,27 +407,32 @@
             <div class="panel-header">
               <div>
                 <h2 class="panel-title">Comparador de 2 Hipotecas + TAE Real con Vinculaciones</h2>
-                <p class="panel-sub">Enfrenta Fija, Variable o Mixta a vida completa incluyendo seguros y comisiones.</p>
+                <p class="panel-sub">Enfrenta Fija, Variable o Mixta a vida completa incluyendo seguros y veredicto en €/año.</p>
               </div>
             </div>
             <form id="form-compare">
               <div class="field-row">
-                <div class="field"><label for="cmp-price">Precio vivienda (€)</label><input id="cmp-price" type="number" value="280000" /></div>
-                <div class="field"><label for="cmp-ltv">LTV (%)</label><input id="cmp-ltv" type="number" value="80" /></div>
-                <div class="field"><label for="cmp-years">Plazo (años)</label><input id="cmp-years" type="number" value="30" /></div>
-                <div class="field"><label for="cmp-income">Ingresos netos (€/mes)</label><input id="cmp-income" type="number" value="3200" /></div>
+                <div class="field"><label for="cmp-price">Precio vivienda (€)</label><input id="cmp-price" type="number" inputmode="decimal" value="280000" /></div>
+                <div class="field"><label for="cmp-ltv">LTV (%)</label><input id="cmp-ltv" type="number" inputmode="decimal" value="80" /></div>
+                <div class="field"><label for="cmp-years">Plazo (años)</label><input id="cmp-years" type="number" inputmode="numeric" value="30" /></div>
+                <div class="field"><label for="cmp-income">Ingresos netos (€/mes)</label><input id="cmp-income" type="number" inputmode="decimal" value="3200" /></div>
               </div>
               <div class="field-row">
                 <div class="field"><label for="cmp-a-mod">Oferta A — Modalidad</label><select id="cmp-a-mod"><option value="fija" selected>Fija</option><option value="mixta">Mixta</option><option value="variable">Variable</option></select></div>
-                <div class="field"><label for="cmp-a-tin">Oferta A — TIN (%)</label><input id="cmp-a-tin" type="number" step="0.05" value="2.65" /></div>
+                <div class="field"><label for="cmp-a-tin">Oferta A — TIN base (%)</label><input id="cmp-a-tin" type="number" inputmode="decimal" step="0.05" value="2.95" /></div>
                 <div class="field"><label for="cmp-b-mod">Oferta B — Modalidad</label><select id="cmp-b-mod"><option value="fija">Fija</option><option value="mixta" selected>Mixta</option><option value="variable">Variable</option></select></div>
-                <div class="field"><label for="cmp-b-tin">Oferta B — TIN inicial (%)</label><input id="cmp-b-tin" type="number" step="0.05" value="2.10" /></div>
+                <div class="field"><label for="cmp-b-tin">Oferta B — TIN inicial (%)</label><input id="cmp-b-tin" type="number" inputmode="decimal" step="0.05" value="2.10" /></div>
+              </div>
+              <div class="checkbox-row">
+                <label class="checkbox-item"><input id="vinc-nomina" type="checkbox" checked /><span>Nómina (-0,30 %, 0 €/año)</span></label>
+                <label class="checkbox-item"><input id="vinc-hogar" type="checkbox" checked /><span>Seguro Hogar banco (-0,15 %, 380 € vs 220 € libre)</span></label>
+                <label class="checkbox-item"><input id="vinc-vida" type="checkbox" /><span>Seguro Vida banco (-0,15 %, 650 € vs 200 € libre)</span></label>
               </div>
               <div class="actions-bar">
                 <button class="btn btn-primary" type="submit">Comparar Ofertas</button>
-                <button class="btn" type="button" id="btn-dl-pdf">📑 Descargar PDF</button>
-                <button class="btn" type="button" id="btn-dl-excel">📊 Descargar Excel (360 filas)</button>
-                <button class="btn" type="button" id="btn-copy-compare">📋 Copiar resumen</button>
+                <button class="btn" type="button" id="btn-dl-pdf">📑 PDF</button>
+                <button class="btn" type="button" id="btn-dl-excel">📊 Excel (360 filas)</button>
+                <button class="btn" type="button" id="btn-copy-compare">📋 Copiar</button>
               </div>
             </form>
             <div id="compare-result" style="margin-top:1rem;"></div>
@@ -331,16 +451,16 @@
             </div>
             <form id="form-amort">
               <div class="field-row">
-                <div class="field"><label for="ea-cap">Capital pendiente (€)</label><input id="ea-cap" type="number" value="205000" /></div>
-                <div class="field"><label for="ea-months">Meses restantes</label><input id="ea-months" type="number" value="320" /></div>
-                <div class="field"><label for="ea-tin">TIN (%)</label><input id="ea-tin" type="number" step="0.05" value="2.65" /></div>
-                <div class="field"><label for="ea-amount">Importe a amortizar (€)</label><input id="ea-amount" type="number" value="10000" /></div>
+                <div class="field"><label for="ea-cap">Capital pendiente (€)</label><input id="ea-cap" type="number" inputmode="decimal" value="205000" /></div>
+                <div class="field"><label for="ea-months">Meses restantes</label><input id="ea-months" type="number" inputmode="numeric" value="320" /></div>
+                <div class="field"><label for="ea-tin">TIN (%)</label><input id="ea-tin" type="number" inputmode="decimal" step="0.05" value="2.65" /></div>
+                <div class="field"><label for="ea-amount">Importe a amortizar (€)</label><input id="ea-amount" type="number" inputmode="decimal" value="10000" /></div>
               </div>
               <div class="field-row">
                 <div class="field"><label for="ea-mod">Modalidad</label><select id="ea-mod"><option value="fija">Fija</option><option value="variable">Variable</option><option value="mixta">Mixta</option></select></div>
-                <div class="field"><label for="ea-yrs">Años desde firma</label><input id="ea-yrs" type="number" value="3" /></div>
-                <div class="field"><label for="ea-inv">Rentabilidad inversión alternativa (%)</label><input id="ea-inv" type="number" step="0.25" value="5.0" /></div>
-                <div class="field"><label for="ea-paid-yr">Ya pagado este año (€)</label><input id="ea-paid-yr" type="number" value="4000" /></div>
+                <div class="field"><label for="ea-yrs">Años desde firma</label><input id="ea-yrs" type="number" inputmode="numeric" value="3" /></div>
+                <div class="field"><label for="ea-inv">Rentabilidad inversión alternativa (%)</label><input id="ea-inv" type="number" inputmode="decimal" step="0.25" value="5.0" /></div>
+                <div class="field"><label for="ea-paid-yr">Ya pagado este año (€)</label><input id="ea-paid-yr" type="number" inputmode="decimal" value="4000" /></div>
               </div>
               <div class="checkbox-row">
                 <label class="checkbox-item"><input id="ea-rec" type="checkbox" /><span>Amortización recurrente anual</span></label>
@@ -362,10 +482,10 @@
             </div>
             <form id="form-subrog">
               <div class="field-row">
-                <div class="field"><label for="sub-cap">Capital pendiente (€)</label><input id="sub-cap" type="number" value="205000" /></div>
-                <div class="field"><label for="sub-months">Meses restantes</label><input id="sub-months" type="number" value="320" /></div>
-                <div class="field"><label for="sub-cur-tin">TIN actual (%)</label><input id="sub-cur-tin" type="number" step="0.05" value="3.50" /></div>
-                <div class="field"><label for="sub-new-tin">Nuevo TIN (%)</label><input id="sub-new-tin" type="number" step="0.05" value="2.45" /></div>
+                <div class="field"><label for="sub-cap">Capital pendiente (€)</label><input id="sub-cap" type="number" inputmode="decimal" value="205000" /></div>
+                <div class="field"><label for="sub-months">Meses restantes</label><input id="sub-months" type="number" inputmode="numeric" value="320" /></div>
+                <div class="field"><label for="sub-cur-tin">TIN actual (%)</label><input id="sub-cur-tin" type="number" inputmode="decimal" step="0.05" value="3.50" /></div>
+                <div class="field"><label for="sub-new-tin">Nuevo TIN (%)</label><input id="sub-new-tin" type="number" inputmode="decimal" step="0.05" value="2.45" /></div>
               </div>
               <div class="actions-bar">
                 <button class="btn btn-primary" type="submit">Calcular Break-Even</button>
@@ -386,10 +506,10 @@
             </div>
             <form id="form-irav">
               <div class="field-row">
-                <div class="field"><label for="irav-rent">Renta mensual actual (€)</label><input id="irav-rent" type="number" value="1100" /></div>
+                <div class="field"><label for="irav-rent">Renta mensual actual (€)</label><input id="irav-rent" type="number" inputmode="decimal" value="1100" /></div>
                 <div class="field"><label for="irav-date">Fecha del contrato</label><input id="irav-date" type="date" value="2024-02-01" /></div>
                 <div class="field"><label for="irav-idx">Índice</label><select id="irav-idx"><option value="irav">IRAV (post-mayo 2023)</option><option value="ipc">IPC (anterior)</option><option value="personalizado">Personalizado</option></select></div>
-                <div class="field"><label for="irav-rate">Porcentaje (%)</label><input id="irav-rate" type="number" step="0.05" value="2.20" /></div>
+                <div class="field"><label for="irav-rate">Porcentaje (%)</label><input id="irav-rate" type="number" inputmode="decimal" step="0.05" value="2.20" /></div>
               </div>
               <div class="actions-bar">
                 <button class="btn btn-primary" type="submit">Calcular Nueva Renta</button>
@@ -410,9 +530,9 @@
             </div>
             <form id="form-buy-rent">
               <div class="field-row">
-                <div class="field"><label for="br-price">Precio compra (€)</label><input id="br-price" type="number" value="280000" /></div>
-                <div class="field"><label for="br-rent">Alquiler mensual (€)</label><input id="br-rent" type="number" value="1150" /></div>
-                <div class="field"><label for="br-inv">Rentabilidad inversión (%)</label><input id="br-inv" type="number" step="0.25" value="6.0" /></div>
+                <div class="field"><label for="br-price">Precio compra (€)</label><input id="br-price" type="number" inputmode="decimal" value="280000" /></div>
+                <div class="field"><label for="br-rent">Alquiler mensual (€)</label><input id="br-rent" type="number" inputmode="decimal" value="1150" /></div>
+                <div class="field"><label for="br-inv">Rentabilidad inversión (%)</label><input id="br-inv" type="number" inputmode="decimal" step="0.25" value="6.0" /></div>
                 <div class="field"><label for="br-horizon">Horizonte</label><select id="br-horizon"><option value="10">10 años</option><option value="20" selected>20 años</option><option value="30">30 años</option></select></div>
               </div>
               <div class="actions-bar">
@@ -435,10 +555,10 @@
             </div>
             <form id="form-investor">
               <div class="field-row">
-                <div class="field"><label for="inv-price">Precio compra (€)</label><input id="inv-price" type="number" value="180000" /></div>
-                <div class="field"><label for="inv-rent">Alquiler mensual (€)</label><input id="inv-rent" type="number" value="950" /></div>
+                <div class="field"><label for="inv-price">Precio compra (€)</label><input id="inv-price" type="number" inputmode="decimal" value="180000" /></div>
+                <div class="field"><label for="inv-rent">Alquiler mensual (€)</label><input id="inv-rent" type="number" inputmode="decimal" value="950" /></div>
                 <div class="field"><label for="inv-red">Reducción IRPF</label><select id="inv-red"><option value="50" selected>50 % (General)</option><option value="60">60 % (Rehabilitación)</option><option value="70">70 % (Jóvenes / Zona tensionada)</option><option value="90">90 % (Bajada ≥5 % zona tensionada)</option><option value="0">0 % (Turístico / Temporal)</option></select></div>
-                <div class="field"><label for="inv-marg">Tipo marginal IRPF (%)</label><input id="inv-marg" type="number" value="30" /></div>
+                <div class="field"><label for="inv-marg">Tipo marginal IRPF (%)</label><input id="inv-marg" type="number" inputmode="decimal" value="30" /></div>
               </div>
               <div class="actions-bar">
                 <button class="btn btn-primary" type="submit">Calcular Rentabilidad Neta</button>
@@ -447,20 +567,87 @@
             <div id="investor-result" style="margin-top:1rem;"></div>
           </div>
         </section>
+
+        <!-- EXCLUSIVE ADMIN VIEW (Visible strictly for dani.28500@hotmail.com) -->
+        <section id="view-admin" class="view-section">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">👑 Panel de Administración Exclusivo</h2>
+                <p class="panel-sub" id="admin-sys-meta">Métricas en tiempo real, Euríbor de referencia y auditoría RGPD.</p>
+              </div>
+              <button class="btn btn-sm" type="button" id="btn-refresh-admin">🔄 Actualizar</button>
+            </div>
+            <div class="kpi-grid" id="admin-kpis"></div>
+
+            <form id="form-admin-euribor" class="field-row" style="align-items:end;margin-top:0.5rem;">
+              <div class="field">
+                <label for="admin-euribor-input">Euríbor 12M de referencia global (%)</label>
+                <input id="admin-euribor-input" type="number" inputmode="decimal" step="0.01" value="2.45" required />
+              </div>
+              <div class="field">
+                <button class="btn btn-primary" type="submit">Actualizar Euríbor Global</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Usuarios Registrados</h2>
+            </div>
+            <div class="table-wrap" id="admin-users-table"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Últimos Eventos de Auditoría (ht_audit_logs)</h2>
+            </div>
+            <div class="table-wrap" id="admin-audit-table"></div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
 
-  <!-- Mobile Bottom Nav (4 Core + Calculadoras) -->
-  <nav class="bottom-nav" aria-label="Navegación móvil">
-    <button class="active" data-view="control" type="button"><span>🛡️</span><span>Control</span></button>
-    <button data-view="precompra" type="button"><span>🏠</span><span>Compra</span></button>
-    <button data-view="comparador" type="button"><span>⚖️</span><span>FEIN</span></button>
-    <button data-view="amortizacion" type="button"><span>📉</span><span>Amortizar</span></button>
-    <button data-view="comprar_alquilar" type="button"><span>🧮</span><span>Calc.</span></button>
+  <!-- Native-Grade Mobile Bottom Navigation (Crisp SVG Icons) -->
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Navegación móvil">
+    <button class="active" data-view="control" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span>Control</span>
+    </button>
+    <button data-view="precompra" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Compra</span>
+    </button>
+    <button data-view="comparador" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>FEIN</span>
+    </button>
+    <button data-view="amortizacion" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
+      <span>Amortizar</span>
+    </button>
+    <button id="btn-open-sheet" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+      <span>Más</span>
+    </button>
   </nav>
 
-  <!-- Account & RGPD Modal (Zero native alert/confirm) -->
+  <!-- Mobile Bottom Sheet (Satellite Calculators + Admin + Suite) -->
+  <div class="sheet-backdrop" id="mobile-sheet" aria-hidden="true">
+    <div class="sheet-card">
+      <div class="sheet-handle"></div>
+      <div style="font-size:0.78rem;color:var(--muted);font-weight:700;text-transform:uppercase;margin-bottom:0.65rem;">Calculadoras Gratuitas</div>
+      <button class="sheet-item" data-sheet-view="alquiler" type="button"><span>📄 Alquiler LAU / IRAV</span><span>→</span></button>
+      <button class="sheet-item" data-sheet-view="comprar_alquilar" type="button"><span>🧭 Comprar vs. Alquilar</span><span>→</span></button>
+      <button class="sheet-item" data-sheet-view="inversor" type="button"><span>📈 Modo Inversor (IRPF)</span><span>→</span></button>
+      <button class="sheet-item" id="sheet-admin-btn" data-sheet-view="admin" type="button" style="display:none;border-color:var(--border-accent);color:var(--emerald-bright);"><span>👑 Panel Admin Exclusivo</span><span>→</span></button>
+      <a class="sheet-item" href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer"><span>💼 Ir a FiscalTracker</span><span>↗</span></a>
+      <button class="btn" id="btn-close-sheet" type="button" style="width:100%;margin-top:0.3rem;">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- Account & RGPD Modal -->
   <div class="modal-backdrop" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div class="modal-card">
       <div class="panel-header" style="margin-bottom:0.75rem;">
@@ -468,25 +655,16 @@
         <button class="btn btn-sm" type="button" id="btn-close-modal">✕</button>
       </div>
       <div id="auth-logged-out">
-        <form id="form-login">
-          <div class="field"><label for="login-email">Email</label><input id="login-email" type="email" required /></div>
-          <div class="field" style="margin-top:0.6rem;"><label for="login-pass">Contraseña</label><input id="login-pass" type="password" required minlength="8" /></div>
-          <div class="checkbox-row" id="register-extra" style="display:none;">
-            <label class="checkbox-item">
-              <input id="reg-privacy" type="checkbox" />
-              <span>Acepto la Política de Privacidad RGPD</span>
-            </label>
-          </div>
-          <div class="actions-bar">
-            <button class="btn btn-primary" type="submit" id="btn-auth-submit">Iniciar sesión</button>
-            <button class="btn" type="button" id="btn-toggle-reg">Crear cuenta nueva</button>
-          </div>
-        </form>
+        <p style="margin:0 0 1rem;color:var(--muted);font-size:0.88rem;">Inicia sesión con Google o email para guardar escenarios, activar alertas IA y sincronizar tu hipoteca viva.</p>
+        <div class="actions-bar">
+          <button class="btn btn-primary" type="button" id="btn-open-auth-screen" style="width:100%;">Ir a Iniciar Sesión / Registro</button>
+        </div>
       </div>
       <div id="auth-logged-in" style="display:none;">
-        <p id="auth-user-email" style="margin:0 0 1rem;color:var(--emerald-bright);font-weight:600;"></p>
+        <p id="auth-user-email" style="margin:0 0 0.25rem;color:var(--emerald-bright);font-weight:600;"></p>
+        <p id="auth-user-role" style="margin:0 0 1rem;color:var(--muted);font-size:0.8rem;"></p>
         <div class="actions-bar">
-          <button class="btn" type="button" id="btn-gdpr-export">📥 Exportar mis datos (Art. 20 RGPD)</button>
+          <button class="btn" type="button" id="btn-gdpr-export">📥 Exportar datos (Art. 20 RGPD)</button>
           <button class="btn" type="button" id="btn-logout">Cerrar sesión</button>
           <button class="btn" type="button" id="btn-logout-all">Cerrar todas las sesiones</button>
           <button class="btn btn-danger" type="button" id="btn-gdpr-delete">🗑️ Eliminar cuenta (Art. 17 RGPD)</button>

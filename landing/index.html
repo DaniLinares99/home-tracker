@@ -2,15 +2,18 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>HomeTracker — Copiloto Hipotecario y Vivienda España | Tracker FinTech Suite</title>
   <meta name="description" content="Controla tu hipoteca en España con cálculo exacto en Decimal: gastos en las 19 CCAA, obra nueva sobre plano, lector privado de PDFs FEIN, amortización LCCI, subrogación y alertas IA." />
   <link rel="canonical" href="https://hometracker.es/" />
   <link rel="alternate" hreflang="es" href="https://hometracker.es/" />
   <link rel="alternate" hreflang="en" href="https://hometracker.es/en/" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <meta name="theme-color" content="#0B1120" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="HomeTracker — Copiloto Hipotecario España" />
-  <meta property="og:description" content="Del ahorro inicial y comparativa FEIN al centro de control de tu hipoteca viva con alertas IA." />
+  <meta property="og:description" content="Del ahorro inicial y comparativa FEIN en RAM al centro de control de tu hipoteca viva con alertas IA." />
   <meta property="og:url" content="https://hometracker.es/" />
   <script type="application/ld+json">
   {
@@ -30,7 +33,7 @@
           {
             "@type": "Question",
             "name": "¿Necesito registrarme para usar HomeTracker?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. Todos los simuladores, calculadoras de las 19 CCAA y el Modo Demo 1-clic funcionan sin cuenta. El registro opcional guarda escenarios y activa alertas IA." }
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Todos los simuladores, calculadoras de las 19 CCAA y el Modo Demo 1-clic funcionan sin cuenta. Puedes iniciar sesión con Google o email para guardar escenarios y activar el Centro de Control IA." }
           },
           {
             "@type": "Question",
@@ -43,108 +46,476 @@
   }
   </script>
   <style>
-    :root { --bg:#0B1120; --surface:#111827; --border:rgba(148,163,184,.18); --text:#F8FAFC; --muted:#94A3B8; --emerald:#10B981; --emerald-bright:#34D399; }
-    * { box-sizing:border-box; }
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif; background:radial-gradient(960px circle at 12% 8%,rgba(16,185,129,.14),transparent 55%),radial-gradient(820px circle at 88% 84%,rgba(59,130,246,.12),transparent 55%),var(--bg); color:var(--text); line-height:1.6; }
-    .wrap { max-width:1080px; margin:0 auto; padding:1.5rem; }
-    nav { display:flex; justify-content:space-between; align-items:center; padding:1rem 0; border-bottom:1px solid var(--border); gap:1rem; flex-wrap:wrap; }
-    .brand { font-weight:800; font-size:1.15rem; color:var(--text); text-decoration:none; }
-    .nav-links { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
-    .nav-links a { color:var(--muted); text-decoration:none; font-size:.9rem; }
-    .nav-links a:hover { color:var(--emerald-bright); }
-    .btn { display:inline-block; padding:.7rem 1.25rem; border-radius:10px; font-weight:700; text-decoration:none; font-size:.92rem; }
-    .btn-primary { background:linear-gradient(135deg,var(--emerald),#059669); color:#03150E; }
-    .btn-outline { border:1px solid var(--border); color:var(--text); }
-    .hero { padding:3.5rem 0 2.5rem; text-align:center; }
-    .hero h1 { font-size:clamp(2rem,4.5vw,3.2rem); line-height:1.15; margin:0 0 1rem; letter-spacing:-.03em; }
-    .hero p { color:var(--muted); max-width:720px; margin:0 auto 1.8rem; font-size:1.08rem; }
-    .cta-row { display:flex; gap:.8rem; justify-content:center; flex-wrap:wrap; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:1rem; margin:2rem 0; }
-    .card { background:rgba(17,24,39,.84); border:1px solid var(--border); border-radius:14px; padding:1.25rem; }
-    .card h3 { margin:0 0 .45rem; font-size:1.05rem; }
-    .card p { margin:0; color:var(--muted); font-size:.9rem; }
-    table { width:100%; border-collapse:collapse; margin:1.5rem 0; background:rgba(17,24,39,.7); border-radius:12px; overflow:hidden; }
-    th, td { padding:.75rem 1rem; border-bottom:1px solid var(--border); text-align:left; font-size:.9rem; }
-    th { color:var(--muted); }
-    details { background:rgba(17,24,39,.84); border:1px solid var(--border); border-radius:12px; padding:1rem 1.2rem; margin-bottom:.75rem; }
-    summary { font-weight:700; cursor:pointer; }
-    footer { border-top:1px solid var(--border); margin-top:3rem; padding:1.5rem 0; color:var(--muted); font-size:.85rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
-    footer a { color:var(--emerald-bright); text-decoration:none; }
+    :root {
+      color-scheme: dark;
+      --bg: #0B1120;
+      --surface: #111827;
+      --glass: rgba(17, 24, 39, 0.82);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-accent: rgba(16, 185, 129, 0.36);
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --emerald: #10B981;
+      --emerald-bright: #34D399;
+      --blue: #3B82F6;
+      --amber: #F59E0B;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(960px circle at 12% 6%, rgba(16, 185, 129, 0.15), transparent 55%),
+        radial-gradient(840px circle at 88% 82%, rgba(59, 130, 246, 0.13), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+    }
+    .nav-shell {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 17, 32, 0.82);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 66px;
+      gap: 0.75rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 800;
+      font-size: 1.12rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+    .brand img { width: 32px; height: 32px; border-radius: 9px; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.15rem;
+    }
+    .nav-links a.link {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: color 0.15s;
+    }
+    .nav-links a.link:hover { color: var(--emerald-bright); }
+    .nav-cta { display: flex; align-items: center; gap: 0.5rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.62rem 1.15rem;
+      border-radius: 10px;
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 0.88rem;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: rgba(30, 41, 59, 0.75);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: rgba(148, 163, 184, 0.36); background: rgba(30, 41, 59, 0.98); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--emerald), #059669);
+      border-color: transparent;
+      color: #03150E;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.25);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-lg { padding: 0.82rem 1.4rem; font-size: 0.95rem; border-radius: 12px; }
+
+    /* Hero */
+    .hero {
+      padding: 4rem 0 3rem;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 2.5rem;
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.3rem 0.85rem;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid var(--border-accent);
+      color: var(--emerald-bright);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 1.15rem;
+    }
+    .hero h1 {
+      font-size: clamp(2.05rem, 4.4vw, 3.25rem);
+      line-height: 1.12;
+      margin: 0 0 1.1rem;
+      letter-spacing: -0.03em;
+    }
+    .hero h1 span { color: var(--emerald-bright); }
+    .hero p.lead {
+      color: var(--muted);
+      font-size: 1.05rem;
+      margin: 0 0 1.75rem;
+      max-width: 560px;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+    .trust-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.1rem;
+      margin-top: 1.5rem;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    .trust-row span { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+    /* Hero Live Preview Card */
+    .preview-card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.25rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .preview-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .pill-green {
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid var(--border-accent);
+      color: var(--emerald-bright);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .mini-kpis {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 0.9rem;
+    }
+    .mini-kpi {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.8rem;
+    }
+    .mini-kpi small { color: var(--muted); font-size: 0.73rem; display: block; }
+    .mini-kpi strong { font-size: 1.18rem; font-variant-numeric: tabular-nums; display: block; margin-top: 0.2rem; }
+    .mini-alert {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid var(--border-accent);
+      border-radius: 12px;
+      padding: 0.85rem;
+      font-size: 0.84rem;
+    }
+    .mini-alert strong { color: var(--emerald-bright); display: block; margin-bottom: 0.2rem; }
+    .mini-alert span { color: var(--muted); }
+
+    /* Sections */
+    section.block { padding: 2.75rem 0; }
+    .sec-head { margin-bottom: 1.5rem; }
+    .sec-head h2 { font-size: clamp(1.45rem, 2.8vw, 2rem); margin: 0 0 0.4rem; letter-spacing: -0.02em; }
+    .sec-head p { margin: 0; color: var(--muted); max-width: 660px; }
+
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.3rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .card:hover { border-color: var(--border-accent); transform: translateY(-2px); }
+    .card-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid var(--border-accent);
+      margin-bottom: 0.8rem;
+      font-size: 1.1rem;
+    }
+    .card h3 { margin: 0 0 0.4rem; font-size: 1.04rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.89rem; }
+    .card a.more {
+      display: inline-block; margin-top: 0.7rem; color: var(--emerald-bright);
+      text-decoration: none; font-size: 0.85rem; font-weight: 600;
+    }
+
+    /* 19 CCAA Pills */
+    .ccaa-scroll {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .ccaa-pill {
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .ccaa-pill:hover { border-color: var(--border-accent); color: var(--emerald-bright); }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; border-radius: 14px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; background: var(--glass); }
+    th, td { padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.9rem; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    /* FAQ */
+    details {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.2rem;
+      margin-bottom: 0.75rem;
+    }
+    summary { font-weight: 700; cursor: pointer; }
+    details p { margin: 0.65rem 0 0; color: var(--muted); font-size: 0.9rem; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      margin-top: 2.5rem;
+      padding: 1.75rem 0 2.5rem;
+      color: var(--muted);
+      font-size: 0.86rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    footer a { color: var(--emerald-bright); text-decoration: none; }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding: 2.4rem 0 1.8rem; gap: 1.8rem; }
+      .nav-links a.link { display: none; }
+      .cta-row .btn { width: 100%; }
+      .ccaa-scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.5rem; -webkit-overflow-scrolling: touch; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <nav>
-      <a class="brand" href="/">🏠 HomeTracker</a>
-      <div class="nav-links">
-        <a href="#calculadoras">Calculadoras</a>
-        <a href="#comparativa">Comparativa</a>
-        <a href="#faq">FAQ</a>
-        <a href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer">FiscalTracker ↗</a>
-        <a href="/en/">EN</a>
-        <a class="btn btn-primary" href="https://app.hometracker.es/?demo=1">Probar Demo 1-clic</a>
-      </div>
-    </nav>
+  <div class="nav-shell">
+    <div class="wrap">
+      <nav>
+        <a class="brand" href="/">
+          <img src="/icon.svg" alt="HomeTracker" />
+          <span>HomeTracker</span>
+        </a>
+        <div class="nav-links">
+          <a class="link" href="#funcionalidades">Funcionalidades</a>
+          <a class="link" href="#calculadoras">Calculadoras</a>
+          <a class="link" href="#ccaa">19 CCAA</a>
+          <a class="link" href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer">FiscalTracker ↗</a>
+          <a class="link" href="/en/">EN</a>
+        </div>
+        <div class="nav-cta">
+          <a class="btn" href="https://app.hometracker.es/login">Entrar</a>
+          <a class="btn btn-primary" href="https://app.hometracker.es/register">Crear cuenta</a>
+        </div>
+      </nav>
+    </div>
+  </div>
 
+  <main class="wrap">
     <section class="hero">
-      <h1>Tu copiloto hipotecario en España, desde el ahorro inicial hasta el último recibo</h1>
-      <p>Calcula gastos exactos en las 19 CCAA, planifica obra nueva sobre plano, compara ofertas FEIN sin subir datos personales a ningún disco y monitoriza tu hipoteca viva con alertas IA.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://app.hometracker.es/?demo=1">⚡ Abrir Demo Madrid (280.000 €)</a>
-        <a class="btn btn-outline" href="https://app.hometracker.es/">Entrar a la App sin registro</a>
+      <div>
+        <div class="eyebrow">RGPD · PostgreSQL RLS · 19 CCAA España</div>
+        <h1>Tu copiloto hipotecario, del <span>ahorro inicial</span> al último recibo</h1>
+        <p class="lead">
+          Calcula impuestos exactos en las 19 CCAA en <code>Decimal</code>, compara ofertas FEIN sin guardar tu PDF en disco y vigila tu hipoteca viva con alertas proactivas de Euríbor y subrogación.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary btn-lg" href="https://app.hometracker.es/register">Empezar gratis con Google</a>
+          <a class="btn btn-lg" href="https://app.hometracker.es/?demo=1">⚡ Probar Demo 1-clic</a>
+        </div>
+        <div class="trust-row">
+          <span>🔒 PDFs FEIN 100 % en RAM</span>
+          <span>🧮 0 <code>float</code> en cálculos</span>
+          <span>🇪🇸 Ley 5/2019 LCCI y LAU</span>
+        </div>
+      </div>
+
+      <div class="preview-card" aria-label="Vista previa de HomeTracker">
+        <div class="preview-top">
+          <strong style="font-size:0.95rem;">Centro de Control · Madrid 280.000 €</strong>
+          <span class="pill-green">BdE: VERDE (27,4 %)</span>
+        </div>
+        <div class="mini-kpis">
+          <div class="mini-kpi"><small>Capital vivo</small><strong>208.412,50 €</strong></div>
+          <div class="mini-kpi"><small>Cuota mensual</small><strong>878,24 €/mes</strong></div>
+          <div class="mini-kpi"><small>Ahorro inicial (Madrid)</small><strong>75.025,20 €</strong></div>
+          <div class="mini-kpi"><small>TAE efectiva real</small><strong>2,94 %</strong></div>
+        </div>
+        <div class="mini-alert">
+          <strong>🤖 Alerta IA · Subrogación rentable (&lt; 36 meses)</strong>
+          <span>Bajar tu TIN actual al tipo fijo de referencia ahorra 114 €/mes y amortizas los gastos de cambio en 14 meses.</span>
+        </div>
       </div>
     </section>
 
-    <section id="calculadoras">
-      <h2>Calculadoras Gratuitas para España</h2>
-      <div class="grid">
+    <section id="funcionalidades" class="block">
+      <div class="sec-head">
+        <h2>Todo el ciclo de vida de tu vivienda en un espacio seguro</h2>
+        <p>Diseñado con la misma arquitectura FinTech y seguridad de grado bancario que FiscalTracker.</p>
+      </div>
+      <div class="bento">
         <div class="card">
-          <h3>🏛️ Gastos de Compra (19 CCAA)</h3>
-          <p>ITP general y reducido, IVA/IGIC/IPSI, AJD y ahorro inicial exacto. <a href="/gastos-comprar-vivienda/madrid/" style="color:var(--emerald-bright);">Ver Madrid →</a></p>
+          <div class="card-icon">🏛️</div>
+          <h3>Pre-compra 19 CCAA y Obra Nueva</h3>
+          <p>ITP general, progresivo y reducido, IVA/IGIC/IPSI, AJD, Avales ICO (LTV 80–100 %) y cronograma de hitos sobre plano.</p>
         </div>
         <div class="card">
-          <h3>📄 Alquiler LAU / IRAV</h3>
-          <p>Actualiza rentas con IRAV o IPC, preaviso legal de 1 mes y fianza. <a href="/actualizar-alquiler-irav/" style="color:var(--emerald-bright);">Calcular →</a></p>
+          <div class="card-icon">📄</div>
+          <h3>Lector Privado de PDFs FEIN</h3>
+          <p>Sube tu oferta FEIN digital y extrae TIN, TAE y comisiones en memoria RAM sin escribir archivos ni enviar PII.</p>
         </div>
         <div class="card">
-          <h3>🧭 Comprar vs. Alquilar</h3>
-          <p>Patrimonio neto a 10, 20 y 30 años invirtiendo la entrada con IRPF del ahorro. <a href="/comprar-o-alquilar-espana/" style="color:var(--emerald-bright);">Simular →</a></p>
+          <div class="card-icon">⚖️</div>
+          <h3>TAE Real y Veredicto de Seguros</h3>
+          <p>Descubre en €/año si realmente compensa cada seguro de hogar, vida o nómina vinculado frente al mercado libre.</p>
         </div>
         <div class="card">
-          <h3>📈 Rentabilidad Inversora (Art. 23 LIRPF)</h3>
-          <p>Cash-flow, ROCE, PER, amortización 3 % y reducciones Ley 12/2023. <a href="/rentabilidad-alquiler-espana/" style="color:var(--emerald-bright);">Analizar →</a></p>
+          <div class="card-icon">📉</div>
+          <h3>Amortización LCCI y Pre-2013</h3>
+          <p>Compara reducir plazo vs. cuota con topes legales LCCI, deducción estatal del 15 % (9.040 €) y «Amortizar vs. Invertir».</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🤖</div>
+          <h3>Asistente IA y Estrés Euríbor</h3>
+          <p>Simula Euríbor del 1,5 % al 5 % con semáforo del Banco de España y alertas proactivas de subrogación y revisión.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">📊</div>
+          <h3>Informes PDF y Excel (360 filas)</h3>
+          <p>Descarga tu informe profesional en PDF y tu cuadro de amortización mes a mes en Excel listos para negociar con el banco.</p>
         </div>
       </div>
     </section>
 
-    <section id="comparativa">
-      <h2>HomeTracker vs. Calculadoras Bancarias Tradicionales</h2>
-      <table>
-        <thead><tr><th>Capacidad</th><th>HomeTracker</th><th>Banco tradicional</th></tr></thead>
-        <tbody>
-          <tr><td>Precisión financiera en Decimal (0 float)</td><td>✅ 100 %</td><td>❌ Redondeos opacos</td></tr>
-          <tr><td>TAE real descontando sobrecoste de seguros</td><td>✅ Veredicto por vinculación</td><td>❌ Solo TIN bonificado</td></tr>
-          <tr><td>Lector PDF FEIN en RAM (Zero-PII)</td><td>✅ 0 archivos guardados</td><td>❌ No disponible</td></tr>
-          <tr><td>Monitorización IA de subrogación y Euríbor</td><td>✅ Proactiva</td><td>❌ Manual</td></tr>
-        </tbody>
-      </table>
+    <section id="calculadoras" class="block">
+      <div class="sec-head">
+        <h2>Calculadoras Gratuitas para España</h2>
+        <p>Acceso público instantáneo sin registro para decisiones clave de vivienda e inversión.</p>
+      </div>
+      <div class="bento">
+        <div class="card">
+          <h3>📄 Actualizar Alquiler (LAU / IRAV)</h3>
+          <p>Calcula subidas legales con IRAV o IPC, preaviso obligatorio de 1 mes y fianza legal.</p>
+          <a class="more" href="/actualizar-alquiler-irav/">Abrir guía y calculadora →</a>
+        </div>
+        <div class="card">
+          <h3>🧭 Comprar vs. Alquilar (30 años)</h3>
+          <p>Compara tu patrimonio neto comprando vs. invirtiendo la entrada descontando IRPF del ahorro.</p>
+          <a class="more" href="/comprar-o-alquilar-espana/">Ver simulación →</a>
+        </div>
+        <div class="card">
+          <h3>📈 Rentabilidad Inversora (IRPF)</h3>
+          <p>Rentabilidad bruta/neta, cash-flow, ROCE, PER, amortización 3 % y reducciones del 50–90 %.</p>
+          <a class="more" href="/rentabilidad-alquiler-espana/">Analizar inversión →</a>
+        </div>
+      </div>
     </section>
 
-    <section id="faq">
-      <h2>Preguntas Frecuentes</h2>
-      <details><summary>¿Es gratis usar HomeTracker?</summary><p>Sí, todos los simuladores y calculadoras satélite son gratuitos y funcionan sin registro. Puedes crear una cuenta opcional para guardar escenarios y activar el Centro de Control.</p></details>
-      <details><summary>¿Cómo protege HomeTracker mi privacidad y RGPD?</summary><p>Los PDFs FEIN se procesan solo en memoria RAM, la base de datos usa aislamiento RLS por usuario y dispones de exportación (Art. 20) y borrado en cascada (Art. 17) en un clic.</p></details>
-      <details><summary>¿Qué relación tiene con FiscalTracker?</summary><p>HomeTracker y <a href="https://fiscaltracker.es" style="color:var(--emerald-bright);">FiscalTracker</a> forman parte de la misma Tracker FinTech Suite para finanzas personales e impuestos en España.</p></details>
+    <section id="ccaa" class="block">
+      <div class="sec-head">
+        <h2>Gastos de Compra por Comunidad Autónoma</h2>
+        <p>Tablas exactas en <code>Decimal</code> para viviendas de 150.000 €, 250.000 € y 400.000 €.</p>
+      </div>
+      <div class="ccaa-scroll">
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/madrid/">Madrid</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/cataluna/">Cataluña</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/andalucia/">Andalucía</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/comunidad-valenciana/">C. Valenciana</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/pais-vasco/">País Vasco</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/galicia/">Galicia</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/canarias/">Canarias</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/islas-baleares/">Baleares</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/aragon/">Aragón</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/asturias/">Asturias</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/cantabria/">Cantabria</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/castilla-y-leon/">Castilla y León</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/castilla-la-mancha/">Castilla-La Mancha</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/extremadura/">Extremadura</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/la-rioja/">La Rioja</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/navarra/">Navarra</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/region-de-murcia/">Murcia</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/ceuta/">Ceuta</a>
+        <a class="ccaa-pill" href="/gastos-comprar-vivienda/melilla/">Melilla</a>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="sec-head"><h2>HomeTracker vs. Calculadoras Bancarias</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Capacidad</th><th>HomeTracker</th><th>Banco tradicional</th></tr></thead>
+          <tbody>
+            <tr><td>Precisión financiera en Decimal (0 float)</td><td>✅ 100 % exacto</td><td>❌ Redondeos opacos</td></tr>
+            <tr><td>TAE real descontando sobrecoste de seguros</td><td>✅ Veredicto €/año</td><td>❌ Solo TIN bonificado</td></tr>
+            <tr><td>Lector PDF FEIN en RAM (Zero-PII)</td><td>✅ 0 archivos en disco</td><td>❌ No disponible</td></tr>
+            <tr><td>Monitorización IA de subrogación y Euríbor</td><td>✅ Proactiva 24/7</td><td>❌ Manual</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="faq" class="block">
+      <div class="sec-head"><h2>Preguntas Frecuentes</h2></div>
+      <details><summary>¿Es gratis usar HomeTracker?</summary><p>Sí. Todos los simuladores y calculadoras funcionan gratis. Puedes crear una cuenta con Google o email para guardar tus escenarios y activar el Centro de Control.</p></details>
+      <details><summary>¿Cómo protege HomeTracker mi privacidad y RGPD?</summary><p>Los PDFs FEIN se leen estrictamente en memoria RAM, los datos de cuenta están aislados con PostgreSQL RLS en la UE y puedes exportar (Art. 20) o borrar tu cuenta en cascada (Art. 17) en cualquier momento.</p></details>
+      <details><summary>¿Qué relación tiene con FiscalTracker?</summary><p>HomeTracker y <a href="https://fiscaltracker.es" style="color:var(--emerald-bright);">FiscalTracker</a> forman parte de la misma Tracker FinTech Suite para finanzas personales, nóminas, IRPF e hipotecas en España.</p></details>
     </section>
 
     <footer>
-      <div>© 2026 HomeTracker · Tracker FinTech Suite</div>
+      <div style="display:inline-flex;align-items:center;gap:0.55rem;">
+        <img src="/icon.svg" alt="HomeTracker" width="22" height="22" style="border-radius:6px;" />
+        <span>© 2026 HomeTracker · Tracker FinTech Suite</span>
+      </div>
       <div>
         <a href="/privacidad.html">Privacidad RGPD</a> ·
         <a href="/en/">English</a> ·
-        <a href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer">FiscalTracker</a>
+        <a href="https://app.hometracker.es/login">Iniciar Sesión</a> ·
+        <a href="https://fiscaltracker.es" target="_blank" rel="noopener noreferrer">FiscalTracker ↗</a>
       </div>
     </footer>
-  </div>
+  </main>
 </body>
 </html>

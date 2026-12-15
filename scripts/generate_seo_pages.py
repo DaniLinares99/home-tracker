@@ -124,6 +124,9 @@ def _page_shell(title: str, description: str, canonical: str, body_html: str) ->
         f"  <title>{safe_title}</title>\n"
         f'  <meta name="description" content="{safe_desc}" />\n'
         f'  <link rel="canonical" href="{safe_canon}" />\n'
+        '  <link rel="icon" type="image/svg+xml" href="/icon.svg" />\n'
+        '  <link rel="apple-touch-icon" href="/icon-192.png" />\n'
+        '  <meta name="theme-color" content="#0B1120" />\n'
         f'  <meta property="og:title" content="{safe_title}" />\n'
         f'  <meta property="og:description" content="{safe_desc}" />\n'
         f'  <meta property="og:url" content="{safe_canon}" />\n'
@@ -132,9 +135,15 @@ def _page_shell(title: str, description: str, canonical: str, body_html: str) ->
         "<body>\n"
         '  <div class="wrap">\n'
         "    <nav>\n"
-        '      <a href="/">🏠 HomeTracker</a>\n'
-        '      <a href="https://app.hometracker.es/?demo=1">'
-        "Abrir Simulador Interactivo →</a>\n"
+        '      <a href="/" style="display:inline-flex;align-items:center;gap:.55rem;color:#F8FAFC;'
+        'font-weight:800;font-size:1.05rem;">'
+        '<img src="/icon.svg" alt="HomeTracker" width="28" height="28" '
+        'style="border-radius:7px;" />HomeTracker</a>\n'
+        '      <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">\n'
+        '        <a href="https://app.hometracker.es/login">Iniciar Sesión</a>\n'
+        '        <a class="cta" style="margin-top:0;padding:.48rem .95rem;font-size:.85rem;" '
+        'href="https://app.hometracker.es/?demo=1">Probar Demo →</a>\n'
+        "      </div>\n"
         "    </nav>\n"
         f"    {body_html}\n"
         "    <footer>\n"

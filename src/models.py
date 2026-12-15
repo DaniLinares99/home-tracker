@@ -598,6 +598,13 @@ class UserProfileOut(BaseModel):
     preferred_lang: str
     privacy_accepted: bool
     google_oauth_enabled: bool = False
+    is_admin: bool = False
+
+
+class AdminEuriborUpdate(BaseModel):
+    """Admin payload to update live reference Euribor 12M."""
+
+    euribor_pct: Decimal = Field(ge=Decimal("-2"), le=Decimal("15"))
 
 
 class SavedScenarioCreate(BaseModel):

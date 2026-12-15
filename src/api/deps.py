@@ -23,6 +23,7 @@ class AuthContext:
     preferred_lang: str
     privacy_accepted: bool
     jti: str
+    is_admin: bool = False
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -79,6 +80,7 @@ def resolve_optional_auth(request: Request) -> AuthContext | None:
             preferred_lang=user.preferred_lang,
             privacy_accepted=user.privacy_accepted,
             jti=jti,
+            is_admin=user.email.strip().lower() in settings.admin_emails,
         )
 
 
@@ -89,5 +91,16 @@ def require_auth(request: Request) -> AuthContext:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Autenticación requerida.",
+        )
+    return ctx
+
+
+def require_admin(request: Request) -> AuthContext:
+    """Require an authenticated admin user (allowlisted via ADMIN_EMAILS)."""
+    ctx = require_auth(request)
+    if not ctx.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acceso restringido a administradores.",
         )
     return ctx

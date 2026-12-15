@@ -46,7 +46,9 @@ def test_health_head_get_headers_and_spa_routes(client: TestClient) -> None:
 
     assert client.get("/").status_code == 200
     assert client.head("/").status_code == 200
+    assert client.get("/login").status_code == 200
     assert client.get("/register").status_code == 200
+    assert client.get("/admin").status_code == 200
 
     r_blog = client.get("/blog", follow_redirects=False)
     assert r_blog.status_code == 302
@@ -222,3 +224,96 @@ def test_auth_csrf_idor_rate_limit_and_gdpr_lifecycle(tmp_path: Path) -> None:
     assert r_del.status_code == 200
     assert r_del.json()["deleted"] is True
     assert client_b.get("/api/v1/auth/me").json()["authenticated"] is False
+
+
+def test_admin_access_control_and_google_oauth_callback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_file = tmp_path / "admin_oauth.db"
+    settings = Settings(
+        app_env="development",
+        secret_key="admin-oauth-secret-key-for-hometracker-suite-64-chars-12345678",
+        database_url=f"sqlite:///{db_file.as_posix()}",
+        cors_origins_raw=ORIGIN,
+        admin_emails_raw="dani.28500@hotmail.com",
+        google_client_id="test-google-client-id",
+        google_client_secret="test-google-client-secret",
+        google_redirect_uri="http://localhost:8000/api/v1/auth/google/callback",
+    )
+    app = create_app(settings=settings, db_manager=DatabaseManager(settings.database_url))
+    anon_client = TestClient(app)
+    normal_client = TestClient(app)
+    admin_client = TestClient(app)
+
+    # 1. Anonymous user -> 401 on admin endpoint
+    assert anon_client.get("/api/v1/admin/overview").status_code == 401
+
+    # 2. Normal user -> 403 Forbidden on admin endpoints
+    r_norm = normal_client.post(
+        "/api/v1/auth/register",
+        json={"email": "user@example.es", "password": "Password123!", "privacy_accepted": True},
+    )
+    assert r_norm.status_code == 201
+    assert r_norm.json()["user"]["is_admin"] is False
+    assert normal_client.get("/api/v1/admin/overview").status_code == 403
+    assert (
+        normal_client.post(
+            "/api/v1/admin/euribor",
+            headers={"Origin": ORIGIN},
+            json={"euribor_pct": "2.60"},
+        ).status_code
+        == 403
+    )
+
+    # 3. Google OAuth 2.0 flow for exclusive admin (dani.28500@hotmail.com)
+    r_start = admin_client.get("/api/v1/auth/google/start", follow_redirects=False)
+    assert r_start.status_code == 302
+    assert "accounts.google.com/o/oauth2/v2/auth" in r_start.headers["location"]
+    oauth_state = admin_client.cookies.get("ht_oauth_state")
+    assert oauth_state is not None
+
+    # Invalid state is rejected
+    r_bad_state = admin_client.get(
+        "/api/v1/auth/google/callback?code=abc&state=wrong-state",
+        follow_redirects=False,
+    )
+    assert r_bad_state.status_code == 400
+
+    # Valid state + mocked Google userinfo creates/authenticates admin
+    monkeypatch.setattr(
+        "src.api.main._exchange_google_code_for_userinfo",
+        lambda _code, _cfg: {
+            "sub": "google-sub-dani-123",
+            "email": "dani.28500@hotmail.com",
+            "name": "Daniel",
+        },
+    )
+    r_cb = admin_client.get(
+        f"/api/v1/auth/google/callback?code=valid-code&state={oauth_state}",
+        follow_redirects=False,
+    )
+    assert r_cb.status_code == 302
+    assert r_cb.headers["location"] == "/"
+
+    me = admin_client.get("/api/v1/auth/me").json()
+    assert me["authenticated"] is True
+    assert me["user"]["email"] == "dani.28500@hotmail.com"
+    assert me["user"]["is_admin"] is True
+
+    # 4. Exclusive Admin Overview & Live Euribor Update succeed for dani.28500@hotmail.com
+    r_ov = admin_client.get("/api/v1/admin/overview")
+    assert r_ov.status_code == 200
+    ov = r_ov.json()
+    assert ov["kpis"]["total_users"] == 2
+    assert ov["kpis"]["google_users"] == 1
+    assert len(ov["users"]) == 2
+    assert len(ov["audit_logs"]) >= 1
+
+    r_eur = admin_client.post(
+        "/api/v1/admin/euribor",
+        headers={"Origin": ORIGIN},
+        json={"euribor_pct": "2.35"},
+    )
+    assert r_eur.status_code == 200
+    assert r_eur.json()["default_euribor_pct"] == "2.35"

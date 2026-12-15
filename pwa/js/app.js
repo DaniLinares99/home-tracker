@@ -1,7 +1,14 @@
-/* HomeTracker PWA — Vanilla ES Module (Zero Node, Zero native alert/confirm/prompt) */
+/* HomeTracker v2 PWA — Vanilla ES Module (Split-Screen Auth, Exclusive Admin, Native Mobile UX) */
 
 const I18N = {
   es: {
+    auth_lead: "Control integral de tu compra de vivienda, comparativa privada de ofertas FEIN y monitorización proactiva de tu hipoteca viva con precisión Decimal.",
+    auth_demo_btn: "Probar Demo Interactiva (1 clic)",
+    auth_google_btn: "Continuar con Google",
+    tab_signin: "Iniciar Sesión",
+    tab_signup: "Crear Cuenta",
+    btn_enter_safe: "Entrar en mi espacio seguro",
+    btn_guest: "✨ Entrar sin cuenta",
     brand_sub: "Copiloto Hipotecario ES",
     nav_core: "Mi Hipoteca",
     nav_control: "Centro de Control + IA",
@@ -12,7 +19,7 @@ const I18N = {
     nav_irav: "Alquiler LAU / IRAV",
     nav_buy_rent: "Comprar vs. Alquilar",
     nav_investor: "Modo Inversor (IRPF)",
-    btn_account: "Cuenta / Guardar",
+    btn_account: "Cuenta / RGPD",
     btn_login: "Entrar",
     pill_control: "Mi Hipoteca",
     pill_precompra: "Gastos 19 CCAA",
@@ -30,6 +37,13 @@ const I18N = {
     btn_evaluate: "Analizar y Monitorizar",
   },
   en: {
+    auth_lead: "End-to-end Spain home purchase taxes, private RAM-only FEIN comparison and proactive AI monitoring of your active mortgage in pure Decimal.",
+    auth_demo_btn: "Try Interactive Demo (1 click)",
+    auth_google_btn: "Continue with Google",
+    tab_signin: "Sign In",
+    tab_signup: "Create Account",
+    btn_enter_safe: "Enter my secure space",
+    btn_guest: "✨ Continue without account",
     brand_sub: "Spain Mortgage Copilot",
     nav_core: "My Mortgage",
     nav_control: "Control Center + AI",
@@ -40,7 +54,7 @@ const I18N = {
     nav_irav: "Spain Rent LAU / IRAV",
     nav_buy_rent: "Buy vs. Rent",
     nav_investor: "Investor Yield (IRPF)",
-    btn_account: "Account / Save",
+    btn_account: "Account / GDPR",
     btn_login: "Sign in",
     pill_control: "My Mortgage",
     pill_precompra: "19 Regions Tax",
@@ -62,6 +76,7 @@ const I18N = {
 const state = {
   lang: "es",
   user: null,
+  googleOauthEnabled: false,
   isRegisterMode: false,
   deleteConfirmArmed: false,
   lastControlSummary: "",
@@ -105,6 +120,8 @@ async function apiJson(url, options = {}) {
 function applyLang(lang) {
   state.lang = lang;
   $("#btn-lang").textContent = lang.toUpperCase();
+  $("#auth-lang-es")?.classList.toggle("active", lang === "es");
+  $("#auth-lang-en")?.classList.toggle("active", lang === "en");
   const dict = I18N[lang] || I18N.es;
   $$("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
@@ -112,7 +129,35 @@ function applyLang(lang) {
   });
 }
 
+function showAuthScreen(registerMode = false) {
+  state.isRegisterMode = registerMode;
+  $("#auth-screen").classList.add("active");
+  $("#app-shell").classList.remove("active");
+  $("#bottom-nav").style.display = "none";
+  updateAuthTabsUI();
+}
+
+function showAppShell() {
+  $("#auth-screen").classList.remove("active");
+  $("#app-shell").classList.add("active");
+  $("#bottom-nav").style.display = "";
+}
+
+function updateAuthTabsUI() {
+  $("#tab-signin").classList.toggle("active", !state.isRegisterMode);
+  $("#tab-signup").classList.toggle("active", state.isRegisterMode);
+  $("#auth-name-wrap").style.display = state.isRegisterMode ? "block" : "none";
+  $("#auth-rgpd-wrap").style.display = state.isRegisterMode ? "flex" : "none";
+  $("#btn-auth-screen-submit").textContent = state.isRegisterMode
+    ? state.lang === "en" ? "Create my secure account" : "Crear mi cuenta segura"
+    : state.lang === "en" ? "Enter my secure space" : "Entrar en mi espacio seguro";
+}
+
 function switchView(viewName) {
+  if (viewName === "admin" && !state.user?.is_admin) {
+    showToast("Acceso restringido a administradores", true);
+    return;
+  }
   $$(".view-section").forEach((s) => s.classList.remove("active"));
   const target = $(`#view-${viewName}`);
   if (target) target.classList.add("active");
@@ -125,13 +170,16 @@ function switchView(viewName) {
   if (activeNav) {
     $("#topbar-title").textContent = activeNav.textContent.trim();
   }
+  if (viewName === "admin") {
+    loadAdminOverview().catch((err) => showToast(err.message, true));
+  }
 }
 
 function togglePrivacy() {
   document.body.classList.toggle("privacy-mode");
   const on = document.body.classList.contains("privacy-mode");
   $("#btn-privacy").textContent = on ? "🙈" : "👁️";
-  showToast(on ? "Modo privacidad activado (importes difuminados)" : "Modo privacidad desactivado");
+  showToast(on ? "Modo privacidad activado" : "Modo privacidad desactivado");
 }
 
 // ---------------------------------------------------------------------------
@@ -150,7 +198,6 @@ function renderStressSvg(scenarios) {
   const maxEffort = Math.max(45, ...scenarios.map((s) => Number(s.effort_ratio_pct)));
   const xStep = (w - padL - padR) / Math.max(1, scenarios.length - 1);
   const yScale = (val) => h - padB - (val / maxEffort) * (h - padT - padB);
-
   const y30 = yScale(30);
   const y35 = yScale(35);
   const pts = scenarios.map((s, i) => [padL + i * xStep, yScale(Number(s.effort_ratio_pct)), s]);
@@ -160,11 +207,11 @@ function renderStressSvg(scenarios) {
     .map(([x, y, s]) => {
       const color = s.semaforo === "verde" ? "#10B981" : s.semaforo === "ambar" ? "#F59E0B" : "#EF4444";
       return `
-        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="${color}" stroke="#0B1120" stroke-width="2">
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="${color}" stroke="#0B1120" stroke-width="2">
           <title>Euríbor ${s.euribor_pct}% → ${fmtEur(s.monthly_payment)}/mes (${s.effort_ratio_pct}%)</title>
         </circle>
         <text x="${x.toFixed(1)}" y="${h - 10}" fill="#94A3B8" font-size="11" text-anchor="middle">${s.euribor_pct}%</text>
-        <text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" fill="#F8FAFC" font-size="10" text-anchor="middle">${s.effort_ratio_pct}%</text>
+        <text x="${x.toFixed(1)}" y="${(y - 11).toFixed(1)}" fill="#F8FAFC" font-size="10" text-anchor="middle">${s.effort_ratio_pct}%</text>
       `;
     })
     .join("");
@@ -246,15 +293,11 @@ function renderBuyVsRentSvg(series) {
   const padR = 20;
   const padT = 22;
   const padB = 30;
-  const maxVal = Math.max(
-    ...series.flatMap((p) => [Number(p.buy_net_worth), Number(p.rent_invest_net_worth)]),
-    1
-  );
+  const maxVal = Math.max(...series.flatMap((p) => [Number(p.buy_net_worth), Number(p.rent_invest_net_worth)]), 1);
   const xStep = (w - padL - padR) / Math.max(1, series.length - 1);
   const toY = (v) => h - padB - (Math.max(0, v) / maxVal) * (h - padT - padB);
   const buyPts = series.map((p, i) => `${(padL + i * xStep).toFixed(1)},${toY(Number(p.buy_net_worth)).toFixed(1)}`).join(" ");
   const rentPts = series.map((p, i) => `${(padL + i * xStep).toFixed(1)},${toY(Number(p.rent_invest_net_worth)).toFixed(1)}`).join(" ");
-
   el.innerHTML = `
     <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Comprar vs Alquilar patrimonio neto">
       <polyline fill="none" stroke="#10B981" stroke-width="3" points="${buyPts}" />
@@ -266,7 +309,93 @@ function renderBuyVsRentSvg(series) {
 }
 
 // ---------------------------------------------------------------------------
-// Feature Handlers
+// Saved Active Mortgages & Admin Overview
+// ---------------------------------------------------------------------------
+
+async function loadSavedMortgages() {
+  const panel = $("#saved-mortgages-panel");
+  if (!state.user) {
+    panel.style.display = "none";
+    return;
+  }
+  try {
+    const list = await apiJson("/api/v1/active-mortgages");
+    if (!list.length) {
+      panel.style.display = "none";
+      return;
+    }
+    panel.style.display = "block";
+    $("#saved-mortgages-list").innerHTML = list
+      .map(
+        (m) => `
+      <div class="alert-card info" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+        <div>
+          <strong>${m.label}</strong> · <span class="sensitive">${fmtEur(m.current_balance)}</span> (${m.current_tin_pct} % · ${m.modality})
+        </div>
+        <div style="display:flex;gap:0.4rem;">
+          <button class="btn btn-sm btn-danger" type="button" data-del-mtg="${m.mortgage_id}">Eliminar</button>
+        </div>
+      </div>`
+      )
+      .join("");
+    $$("[data-del-mtg]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await apiJson(`/api/v1/active-mortgages/${btn.dataset.delMtg}`, { method: "DELETE" });
+        showToast("Hipoteca eliminada");
+        await loadSavedMortgages();
+      });
+    });
+  } catch {
+    panel.style.display = "none";
+  }
+}
+
+async function loadAdminOverview() {
+  if (!state.user?.is_admin) return;
+  const data = await apiJson("/api/v1/admin/overview");
+  const k = data.kpis;
+  const s = data.system;
+  $("#admin-sys-meta").textContent = `${s.app_env.toUpperCase()} · ${s.db_backend} · Gemini: ${s.gemini_enabled ? "ON" : "OFF"} · Google OAuth: ${s.google_oauth_enabled ? "ON" : "OFF"}`;
+  $("#admin-euribor-input").value = s.default_euribor_pct;
+
+  $("#admin-kpis").innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Usuarios totales</div><div class="kpi-value">${k.total_users}</div><div class="kpi-sub">Google OAuth: ${k.google_users}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Sesiones activas</div><div class="kpi-value">${k.active_sessions}</div><div class="kpi-sub">Logins 24h: ${k.login_attempts_24h} (${k.failed_logins_24h} fallos)</div></div>
+    <div class="kpi-card"><div class="kpi-label">Hipotecas activas</div><div class="kpi-value">${k.total_active_mortgages}</div><div class="kpi-sub">Alertas IA: ${k.total_alerts}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Escenarios guardados</div><div class="kpi-value">${k.total_scenarios}</div><div class="kpi-sub">Euríbor ref: ${s.default_euribor_pct} %</div></div>
+  `;
+
+  $("#admin-users-table").innerHTML = `
+    <table>
+      <thead><tr><th>Email</th><th>Método</th><th>Hipotecas</th><th>Escenarios</th><th>Alta</th></tr></thead>
+      <tbody>
+        ${data.users
+          .map(
+            (u) =>
+              `<tr><td>${u.email}${u.is_admin ? ' <span class="badge-green">ADMIN</span>' : ""}</td><td>${u.auth_method}</td><td>${u.mortgages_count}</td><td>${u.scenarios_count}</td><td>${u.created_at.slice(0, 10)}</td></tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+  `;
+
+  $("#admin-audit-table").innerHTML = `
+    <table>
+      <thead><tr><th>Fecha</th><th>Acción</th><th>Detalle</th><th>Usuario</th></tr></thead>
+      <tbody>
+        ${data.audit_logs
+          .map(
+            (a) =>
+              `<tr><td>${a.created_at.replace("T", " ").slice(0, 19)}</td><td><span class="badge-blue">${a.action}</span></td><td>${a.detail}</td><td>${a.user_id}</td></tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+// ---------------------------------------------------------------------------
+// Core Calculators & Comparator
 // ---------------------------------------------------------------------------
 
 async function evaluateControlCenter() {
@@ -314,7 +443,6 @@ async function evaluateControlCenter() {
 
   state.lastControlSummary = `HomeTracker · ${snap.label}: Capital vivo ${fmtEur(snap.current_balance)}, Cuota ${fmtEur(snap.current_monthly_payment)}/mes, Esfuerzo ${snap.effort_ratio_pct}% (${snap.effort_semaforo.toUpperCase()}).`;
 
-  // Run Euribor Stress Test automatically
   const stress = await apiJson("/api/v1/stress-test", {
     method: "POST",
     body: JSON.stringify({
@@ -392,6 +520,20 @@ async function runOffPlan() {
   `;
 }
 
+function buildSelectedVinculaciones() {
+  const items = [];
+  if ($("#vinc-nomina")?.checked) {
+    items.push({ name: "Nómina domiciliada", tin_reduction_bps: "30", annual_cost_bank: "0", annual_cost_market: "0" });
+  }
+  if ($("#vinc-hogar")?.checked) {
+    items.push({ name: "Seguro de Hogar", tin_reduction_bps: "15", annual_cost_bank: "380", annual_cost_market: "220" });
+  }
+  if ($("#vinc-vida")?.checked) {
+    items.push({ name: "Seguro de Vida", tin_reduction_bps: "15", annual_cost_bank: "650", annual_cost_market: "200" });
+  }
+  return items;
+}
+
 function buildCompareOfferPayload(prefix) {
   return {
     property_price: $("#cmp-price").value,
@@ -402,6 +544,7 @@ function buildCompareOfferPayload(prefix) {
     euribor_pct: "2.45",
     spread_pct: "0.65",
     mixed_fixed_years: 10,
+    vinculaciones: prefix === "a" ? buildSelectedVinculaciones() : [],
     net_monthly_income: $("#cmp-income").value,
     include_schedule: prefix === "a",
   };
@@ -418,12 +561,19 @@ async function runCompare() {
     }),
   });
   state.lastCompareSummary = `Comparador HomeTracker: ${res.summary}`;
+  const verdictsHtml = (res.result_a.vinculaciones_verdicts || [])
+    .map(
+      (v) =>
+        `<span class="${v.worth_it ? "badge-green" : "badge-red"}" style="margin:0.2rem 0.3rem 0 0;">${v.name}: ${v.worth_it ? "Compensa" : "No compensa"} (${v.net_annual_benefit} €/año)</span>`
+    )
+    .join("");
   $("#compare-result").innerHTML = `
-    <div class="alert-card info"><strong>🏆 ${res.summary}</strong></div>
+    <div class="alert-card info"><strong>🏆 ${res.summary}</strong>${verdictsHtml ? `<div style="margin-top:0.5rem;">${verdictsHtml}</div>` : ""}</div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Métrica</th><th>Oferta A (${res.result_a.modality})</th><th>Oferta B (${res.result_b.modality})</th></tr></thead>
         <tbody>
+          <tr><td>TIN bonificado</td><td>${res.result_a.tin_bonified_pct} %</td><td>${res.result_b.tin_bonified_pct} %</td></tr>
           <tr><td>Cuota mensual inicial</td><td class="sensitive">${fmtEur(res.result_a.monthly_payment_initial)}</td><td class="sensitive">${fmtEur(res.result_b.monthly_payment_initial)}</td></tr>
           <tr><td>TAE efectiva real</td><td>${res.result_a.tae_real_pct} %</td><td>${res.result_b.tae_real_pct} %</td></tr>
           <tr><td>Total intereses</td><td class="sensitive">${fmtEur(res.result_a.total_interest)}</td><td class="sensitive">${fmtEur(res.result_b.total_interest)}</td></tr>
@@ -560,22 +710,31 @@ async function downloadReport(endpoint, filename) {
 // ---------------------------------------------------------------------------
 
 function updateAuthUI() {
+  const isAdmin = Boolean(state.user?.is_admin);
+  $("#nav-admin-btn").style.display = isAdmin ? "flex" : "none";
+  $("#nav-admin-sep").style.display = isAdmin ? "block" : "none";
+  $("#sheet-admin-btn").style.display = isAdmin ? "flex" : "none";
+
   if (state.user) {
-    $("#btn-account-top").textContent = state.user.email.split("@")[0];
+    $("#btn-account-top").textContent = isAdmin ? "👑 Admin" : state.user.email.split("@")[0];
     $("#auth-logged-out").style.display = "none";
     $("#auth-logged-in").style.display = "block";
     $("#auth-user-email").textContent = state.user.email;
+    $("#auth-user-role").textContent = isAdmin ? "Administrador exclusivo · Tracker Suite" : "Cuenta personal protegida con RLS";
   } else {
     $("#btn-account-top").textContent = state.lang === "en" ? "Sign in" : "Entrar";
     $("#auth-logged-out").style.display = "block";
     $("#auth-logged-in").style.display = "none";
   }
+
+  $("#btn-auth-google").style.display = state.googleOauthEnabled ? "flex" : "none";
 }
 
 async function checkAuthFirst() {
   try {
     const me = await apiJson("/api/v1/auth/me");
     state.user = me.authenticated ? me.user : null;
+    state.googleOauthEnabled = Boolean(me.google_oauth_enabled);
   } catch {
     state.user = null;
   }
@@ -583,6 +742,7 @@ async function checkAuthFirst() {
 }
 
 async function loadDemoMadrid() {
+  showAppShell();
   $("#demo-badge").style.display = "inline-flex";
   $("#pp-price").value = "280000";
   $("#pp-ccaa").value = "Madrid";
@@ -593,7 +753,7 @@ async function loadDemoMadrid() {
   $("#am-modality").value = "mixta";
   $("#cmp-price").value = "280000";
   $("#cmp-a-mod").value = "fija";
-  $("#cmp-a-tin").value = "2.65";
+  $("#cmp-a-tin").value = "2.95";
   $("#cmp-b-mod").value = "mixta";
   $("#cmp-b-tin").value = "2.10";
   $("#ea-amount").value = "10000";
@@ -618,6 +778,64 @@ async function boot() {
   // Navigation listeners
   $$("[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  // Mobile Bottom Sheet
+  const openSheet = () => $("#mobile-sheet").classList.add("open");
+  const closeSheet = () => $("#mobile-sheet").classList.remove("open");
+  $("#btn-open-sheet").addEventListener("click", openSheet);
+  $("#btn-close-sheet").addEventListener("click", closeSheet);
+  $("#mobile-sheet").addEventListener("click", (e) => {
+    if (e.target === $("#mobile-sheet")) closeSheet();
+  });
+  $$("[data-sheet-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      closeSheet();
+      switchView(btn.dataset.sheetView);
+    });
+  });
+
+  // Auth Screen bindings
+  $("#auth-lang-es").addEventListener("click", () => applyLang("es"));
+  $("#auth-lang-en").addEventListener("click", () => applyLang("en"));
+  $("#tab-signin").addEventListener("click", () => {
+    state.isRegisterMode = false;
+    updateAuthTabsUI();
+  });
+  $("#tab-signup").addEventListener("click", () => {
+    state.isRegisterMode = true;
+    updateAuthTabsUI();
+  });
+  $("#btn-auth-demo").addEventListener("click", () => loadDemoMadrid());
+  $("#btn-guest-enter").addEventListener("click", async () => {
+    showAppShell();
+    await evaluateControlCenter();
+  });
+
+  $("#form-auth-screen").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const endpoint = state.isRegisterMode ? "/api/v1/auth/register" : "/api/v1/auth/login";
+      const body = {
+        email: $("#auth-email").value,
+        password: $("#auth-password").value,
+        ...(state.isRegisterMode
+          ? {
+              full_name: $("#auth-fullname").value,
+              preferred_lang: state.lang,
+              privacy_accepted: $("#auth-rgpd").checked,
+            }
+          : {}),
+      };
+      const res = await apiJson(endpoint, { method: "POST", body: JSON.stringify(body) });
+      state.user = res.user;
+      updateAuthUI();
+      showAppShell();
+      await Promise.all([evaluateControlCenter(), loadSavedMortgages()]);
+      showToast("Sesión iniciada correctamente");
+    } catch (err) {
+      showToast(err.message, true);
+    }
   });
 
   $("#btn-privacy").addEventListener("click", togglePrivacy);
@@ -668,6 +886,24 @@ async function boot() {
     runInvestor().catch((err) => showToast(err.message, true));
   });
 
+  // Admin actions
+  $("#btn-refresh-admin").addEventListener("click", () => {
+    loadAdminOverview().catch((err) => showToast(err.message, true));
+  });
+  $("#form-admin-euribor").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiJson("/api/v1/admin/euribor", {
+        method: "POST",
+        body: JSON.stringify({ euribor_pct: $("#admin-euribor-input").value }),
+      });
+      showToast(`Euríbor de referencia actualizado a ${res.default_euribor_pct} %`);
+      await loadAdminOverview();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
   // FEIN PDF upload (strictly in RAM)
   $("#btn-parse-fein").addEventListener("click", async () => {
     const fileInput = $("#fein-file");
@@ -701,11 +937,13 @@ async function boot() {
   });
   $("#btn-dl-pdf").addEventListener("click", () => downloadReport("/api/v1/reports/pdf", "hometracker-informe.pdf"));
   $("#btn-dl-excel").addEventListener("click", () => downloadReport("/api/v1/reports/excel", "hometracker-amortizacion.xlsx"));
+  $("#btn-dl-pdf-ctrl").addEventListener("click", () => downloadReport("/api/v1/reports/pdf", "hometracker-informe.pdf"));
+  $("#btn-dl-excel-ctrl").addEventListener("click", () => downloadReport("/api/v1/reports/excel", "hometracker-amortizacion.xlsx"));
 
   // Save active mortgage to account
   $("#btn-save-active").addEventListener("click", async () => {
     if (!state.user) {
-      $("#auth-modal").classList.add("open");
+      showAuthScreen(false);
       showToast("Inicia sesión para guardar tu hipoteca activa");
       return;
     }
@@ -725,44 +963,24 @@ async function boot() {
         }),
       });
       showToast("Hipoteca guardada en tu Centro de Control");
+      await loadSavedMortgages();
     } catch (err) {
       showToast(err.message, true);
     }
   });
 
-  // Auth modal bindings
+  // Account & RGPD Modal bindings
   const openModal = () => $("#auth-modal").classList.add("open");
   const closeModal = () => {
     $("#auth-modal").classList.remove("open");
     state.deleteConfirmArmed = false;
   };
-  $("#btn-account-top").addEventListener("click", openModal);
-  $("#btn-auth-sidebar").addEventListener("click", openModal);
+  $("#btn-account-top").addEventListener("click", () => (state.user ? openModal() : showAuthScreen(false)));
+  $("#btn-auth-sidebar").addEventListener("click", () => (state.user ? openModal() : showAuthScreen(false)));
   $("#btn-close-modal").addEventListener("click", closeModal);
-  $("#btn-toggle-reg").addEventListener("click", () => {
-    state.isRegisterMode = !state.isRegisterMode;
-    $("#register-extra").style.display = state.isRegisterMode ? "flex" : "none";
-    $("#btn-auth-submit").textContent = state.isRegisterMode ? "Crear cuenta" : "Iniciar sesión";
-    $("#btn-toggle-reg").textContent = state.isRegisterMode ? "Ya tengo cuenta" : "Crear cuenta nueva";
-  });
-
-  $("#form-login").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      const endpoint = state.isRegisterMode ? "/api/v1/auth/register" : "/api/v1/auth/login";
-      const body = {
-        email: $("#login-email").value,
-        password: $("#login-pass").value,
-        ...(state.isRegisterMode ? { privacy_accepted: $("#reg-privacy").checked } : {}),
-      };
-      const res = await apiJson(endpoint, { method: "POST", body: JSON.stringify(body) });
-      state.user = res.user;
-      updateAuthUI();
-      closeModal();
-      showToast("Sesión iniciada correctamente");
-    } catch (err) {
-      showToast(err.message, true);
-    }
+  $("#btn-open-auth-screen").addEventListener("click", () => {
+    closeModal();
+    showAuthScreen(false);
   });
 
   $("#btn-logout").addEventListener("click", async () => {
@@ -770,6 +988,7 @@ async function boot() {
     state.user = null;
     updateAuthUI();
     closeModal();
+    showAuthScreen(false);
     showToast("Sesión cerrada");
   });
 
@@ -778,6 +997,7 @@ async function boot() {
     state.user = null;
     updateAuthUI();
     closeModal();
+    showAuthScreen(false);
     showToast("Todas las sesiones revocadas");
   });
 
@@ -803,27 +1023,33 @@ async function boot() {
     state.user = null;
     updateAuthUI();
     closeModal();
+    showAuthScreen(false);
     showToast("Cuenta y datos eliminados permanentemente");
   });
 
-  // Register Service Worker
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
 
-  // Handle /register direct route or ?demo=1
-  if (window.location.pathname === "/register") {
-    state.isRegisterMode = true;
-    $("#register-extra").style.display = "flex";
-    $("#btn-auth-submit").textContent = "Crear cuenta";
-    openModal();
+  // Routing on boot
+  const path = window.location.pathname;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("oauth_error")) {
+    showToast("No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo.", true);
   }
 
-  const params = new URLSearchParams(window.location.search);
   if (params.get("demo") === "1") {
     await loadDemoMadrid();
+  } else if (state.user) {
+    showAppShell();
+    await Promise.all([evaluateControlCenter(), loadSavedMortgages()]);
+    if (path === "/admin" && state.user.is_admin) {
+      switchView("admin");
+    }
+  } else if (path === "/register") {
+    showAuthScreen(true);
   } else {
-    await evaluateControlCenter();
+    showAuthScreen(false);
   }
 }
 

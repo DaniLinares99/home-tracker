@@ -41,6 +41,11 @@ class Settings(BaseSettings):
         default="http://localhost:8000/api/v1/auth/google/callback",
     )
 
+    admin_emails_raw: str = Field(
+        default="dani.28500@hotmail.com",
+        alias="ADMIN_EMAILS",
+    )
+
     session_ttl_hours: int = Field(default=168)
     session_cookie_name: str = Field(default="ht_session")
     rate_limit_max_attempts: int = Field(default=10)
@@ -65,6 +70,11 @@ class Settings(BaseSettings):
     def gemini_enabled(self) -> bool:
         """Return True when Gemini API key is configured."""
         return bool(self.gemini_api_key.strip())
+
+    @property
+    def admin_emails(self) -> set[str]:
+        """Parse comma-separated admin email allowlist."""
+        return {e.strip().lower() for e in self.admin_emails_raw.split(",") if e.strip()}
 
 
 @lru_cache(maxsize=1)

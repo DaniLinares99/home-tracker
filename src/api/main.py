@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
+import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -11,6 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -20,6 +23,7 @@ from src.ai_monitor import evaluate_active_mortgage
 from src.api.deps import (
     AuthContext,
     get_db_manager,
+    require_admin,
     require_auth,
     resolve_optional_auth,
 )
@@ -38,6 +42,7 @@ from src.fein_parser import EncryptedPDFError, FeinParserError, parse_fein_pdf
 from src.models import (
     ActiveMortgageInput,
     ActiveMortgageSnapshot,
+    AdminEuriborUpdate,
     BuyVsRentRequest,
     BuyVsRentResult,
     EarlyAmortizationRequest,
@@ -138,7 +143,40 @@ def _clear_session_cookie(response: Response, settings: Settings) -> None:
 
 DbDep = Annotated[DatabaseManager, Depends(get_db_manager)]
 AuthDep = Annotated[AuthContext, Depends(require_auth)]
+AdminDep = Annotated[AuthContext, Depends(require_admin)]
 FileDep = Annotated[UploadFile, File(...)]
+
+OAUTH_STATE_COOKIE = "ht_oauth_state"
+
+
+def _exchange_google_code_for_userinfo(code: str, cfg: Settings) -> dict[str, Any]:
+    """Exchange Google OAuth authorization code for verified OpenID userinfo."""
+    with httpx.Client(timeout=10.0) as client:
+        token_resp = client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": cfg.google_client_id,
+                "client_secret": cfg.google_client_secret,
+                "redirect_uri": cfg.google_redirect_uri,
+                "grant_type": "authorization_code",
+            },
+        )
+        token_resp.raise_for_status()
+        access_token = str(token_resp.json().get("access_token", ""))
+        if not access_token:
+            msg = "Google OAuth no devolvió access_token."
+            raise ValueError(msg)
+        info_resp = client.get(
+            "https://openidconnect.googleapis.com/v1/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        info_resp.raise_for_status()
+        data = info_resp.json()
+        if not isinstance(data, dict):
+            msg = "Respuesta inválida de Google userinfo."
+            raise ValueError(msg)
+        return data
 
 
 def _record_audit(
@@ -251,6 +289,7 @@ def create_app(
                 preferred_lang=ctx.preferred_lang,
                 privacy_accepted=ctx.privacy_accepted,
                 google_oauth_enabled=cfg.google_oauth_enabled,
+                is_admin=ctx.is_admin,
             ).model_dump(),
             "google_oauth_enabled": cfg.google_oauth_enabled,
         }
@@ -320,6 +359,7 @@ def create_app(
                 preferred_lang=payload.preferred_lang,
                 privacy_accepted=True,
                 google_oauth_enabled=cfg.google_oauth_enabled,
+                is_admin=normalized_email in cfg.admin_emails,
             ).model_dump(),
         }
 
@@ -397,6 +437,7 @@ def create_app(
                     preferred_lang=user.preferred_lang,
                     privacy_accepted=user.privacy_accepted,
                     google_oauth_enabled=cfg.google_oauth_enabled,
+                    is_admin=user.email.strip().lower() in cfg.admin_emails,
                 )
 
         if auth_failed:
@@ -446,6 +487,7 @@ def create_app(
                 status_code=status.HTTP_501_NOT_IMPLEMENTED,
                 detail="Google OAuth no está configurado en este entorno.",
             )
+        oauth_state = secrets.token_urlsafe(24)
         params = urlencode(
             {
                 "client_id": cfg.google_client_id,
@@ -454,12 +496,119 @@ def create_app(
                 "scope": "openid email profile",
                 "access_type": "online",
                 "prompt": "select_account",
+                "state": oauth_state,
             },
         )
-        return RedirectResponse(
+        redirect = RedirectResponse(
             url=f"https://accounts.google.com/o/oauth2/v2/auth?{params}",
             status_code=status.HTTP_302_FOUND,
         )
+        redirect.set_cookie(
+            key=OAUTH_STATE_COOKIE,
+            value=oauth_state,
+            httponly=True,
+            secure=cfg.is_production,
+            samesite="lax",
+            max_age=600,
+            path="/",
+        )
+        return redirect
+
+    @app.get("/api/v1/auth/google/callback")
+    def auth_google_callback(
+        request: Request,
+        db: DbDep,
+        code: str = "",
+        state: str = "",
+        error: str = "",
+    ) -> RedirectResponse:
+        if not cfg.google_oauth_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                detail="Google OAuth no está configurado en este entorno.",
+            )
+        if error or not code:
+            return RedirectResponse(url="/login?oauth_error=cancelled", status_code=302)
+
+        cookie_state = request.cookies.get(OAUTH_STATE_COOKIE, "")
+        if not cookie_state or not state or not hmac.compare_digest(cookie_state, state):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Estado OAuth inválido o caducado.",
+            )
+
+        try:
+            userinfo = _exchange_google_code_for_userinfo(code, cfg)
+        except Exception as exc:
+            logger.warning("Google OAuth exchange failed: %s", type(exc).__name__)
+            return RedirectResponse(url="/login?oauth_error=exchange_failed", status_code=302)
+
+        google_sub = str(userinfo.get("sub", "")).strip()
+        email = str(userinfo.get("email", "")).strip().lower()
+        full_name = str(userinfo.get("name", "")).strip()[:120]
+        if not google_sub or not email:
+            return RedirectResponse(url="/login?oauth_error=missing_email", status_code=302)
+
+        now = datetime.now(UTC)
+        jti = generate_id("jti_")
+        ua_hash = sha256_zero_pii(request.headers.get("user-agent", ""), cfg.secret_key)
+
+        with db.session() as session:
+            user = session.execute(
+                select(UserProfile).where(
+                    (UserProfile.google_sub == google_sub) | (UserProfile.email == email),
+                ),
+            ).scalar_one_or_none()
+            if user is None:
+                user_id = generate_id("usr_")
+                user = UserProfile(
+                    id=user_id,
+                    email=email,
+                    password_hash=hash_password(secrets.token_urlsafe(32)),
+                    full_name=full_name,
+                    preferred_lang="es",
+                    google_sub=google_sub,
+                    privacy_accepted=True,
+                    privacy_accepted_at=now,
+                )
+                session.add(user)
+                session.flush()
+                audit_action = "google_register"
+            else:
+                user_id = user.id
+                if not user.google_sub:
+                    user.google_sub = google_sub
+                if full_name and not user.full_name:
+                    user.full_name = full_name
+                audit_action = "google_login"
+
+            token, expires_at = create_session_token(
+                jti,
+                user_id,
+                cfg.secret_key,
+                cfg.session_ttl_hours,
+            )
+            session.add(
+                UserSession(
+                    jti=jti,
+                    user_id=user_id,
+                    expires_at=expires_at,
+                    revoked=False,
+                    user_agent_hash=ua_hash,
+                ),
+            )
+            session.add(AuditLog(user_id=user_id, action=audit_action, detail="oauth2"))
+
+        redirect = RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+        _set_session_cookie(redirect, token, cfg)
+        redirect.delete_cookie(
+            key=OAUTH_STATE_COOKIE,
+            path="/",
+            httponly=True,
+            secure=cfg.is_production,
+            samesite="lax",
+        )
+        return redirect
 
     @app.get("/api/v1/auth/gdpr/export")
     def gdpr_export(
@@ -936,7 +1085,130 @@ def create_app(
         return {"dismissed": True}
 
     # -----------------------------------------------------------------------
-    # PWA Static Serving, /register direct, /blog 302 & SPA Fallback
+    # Private Admin Endpoints (Restricted strictly to ADMIN_EMAILS)
+    # -----------------------------------------------------------------------
+
+    @app.get("/api/v1/admin/overview")
+    def admin_overview(
+        admin: AdminDep,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """Return live platform KPIs, user roster and recent audit events (Admin only)."""
+        since_24h = datetime.now(UTC) - timedelta(hours=24)
+        with db.session() as session:
+            total_users = session.execute(select(func.count(UserProfile.id))).scalar_one()
+            google_users = session.execute(
+                select(func.count(UserProfile.id)).where(UserProfile.google_sub.is_not(None)),
+            ).scalar_one()
+            active_sessions = session.execute(
+                select(func.count(UserSession.jti)).where(
+                    UserSession.revoked.is_(False),
+                    UserSession.expires_at > datetime.now(UTC),
+                ),
+            ).scalar_one()
+            total_scenarios = session.execute(select(func.count(SavedScenario.id))).scalar_one()
+            total_mortgages = session.execute(select(func.count(ActiveMortgage.id))).scalar_one()
+            total_alerts = session.execute(select(func.count(MonitorAlert.id))).scalar_one()
+            logins_24h = session.execute(
+                select(func.count(LoginAttempt.id)).where(LoginAttempt.attempted_at >= since_24h),
+            ).scalar_one()
+            failed_logins_24h = session.execute(
+                select(func.count(LoginAttempt.id)).where(
+                    LoginAttempt.attempted_at >= since_24h,
+                    LoginAttempt.succeeded.is_(False),
+                ),
+            ).scalar_one()
+
+            users_rows = (
+                session.execute(
+                    select(UserProfile).order_by(UserProfile.created_at.desc()).limit(50),
+                )
+                .scalars()
+                .all()
+            )
+            audit_rows = (
+                session.execute(
+                    select(AuditLog).order_by(AuditLog.created_at.desc()).limit(30),
+                )
+                .scalars()
+                .all()
+            )
+
+            users_list: list[dict[str, Any]] = []
+            for u in users_rows:
+                m_cnt = session.execute(
+                    select(func.count(ActiveMortgage.id)).where(ActiveMortgage.user_id == u.id),
+                ).scalar_one()
+                s_cnt = session.execute(
+                    select(func.count(SavedScenario.id)).where(SavedScenario.user_id == u.id),
+                ).scalar_one()
+                users_list.append(
+                    {
+                        "id": u.id,
+                        "email": u.email,
+                        "full_name": u.full_name,
+                        "auth_method": "Google OAuth" if u.google_sub else "Email / Password",
+                        "is_admin": u.email.strip().lower() in cfg.admin_emails,
+                        "mortgages_count": m_cnt,
+                        "scenarios_count": s_cnt,
+                        "created_at": u.created_at.isoformat(),
+                    },
+                )
+
+            audits_list = [
+                {
+                    "id": a.id,
+                    "user_id": a.user_id or "system",
+                    "action": a.action,
+                    "detail": a.detail,
+                    "created_at": a.created_at.isoformat(),
+                }
+                for a in audit_rows
+            ]
+
+        return {
+            "admin_email": admin.email,
+            "kpis": {
+                "total_users": total_users,
+                "google_users": google_users,
+                "active_sessions": active_sessions,
+                "total_scenarios": total_scenarios,
+                "total_active_mortgages": total_mortgages,
+                "total_alerts": total_alerts,
+                "login_attempts_24h": logins_24h,
+                "failed_logins_24h": failed_logins_24h,
+            },
+            "system": {
+                "app_env": cfg.app_env,
+                "db_backend": "PostgreSQL / Supabase" if db.is_postgres else "SQLite",
+                "default_euribor_pct": str(cfg.default_euribor),
+                "gemini_enabled": cfg.gemini_enabled,
+                "google_oauth_enabled": cfg.google_oauth_enabled,
+            },
+            "users": users_list,
+            "audit_logs": audits_list,
+        }
+
+    @app.post("/api/v1/admin/euribor")
+    def admin_update_euribor(
+        payload: AdminEuriborUpdate,
+        admin: AdminDep,
+        db: DbDep,
+    ) -> dict[str, str]:
+        """Update live reference Euribor 12M for all proactive monitor evaluations."""
+        cfg.default_euribor = payload.euribor_pct
+        with db.session(tenant_user_id=admin.user_id) as session:
+            session.add(
+                AuditLog(
+                    user_id=admin.user_id,
+                    action="admin_update_euribor",
+                    detail=f"euribor={payload.euribor_pct}",
+                ),
+            )
+        return {"default_euribor_pct": str(cfg.default_euribor)}
+
+    # -----------------------------------------------------------------------
+    # PWA Static Serving, /login, /register, /admin, /blog 302 & SPA Fallback
     # -----------------------------------------------------------------------
 
     @app.api_route("/blog", methods=["GET", "HEAD"], include_in_schema=False)
@@ -944,7 +1216,9 @@ def create_app(
         return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
 
     @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/login", methods=["GET", "HEAD"], include_in_schema=False)
     @app.api_route("/register", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/admin", methods=["GET", "HEAD"], include_in_schema=False)
     async def serve_pwa_index() -> Response:
         index_file = PWA_DIR / "index.html"
         if index_file.is_file():
