@@ -607,6 +607,72 @@ class AdminEuriborUpdate(BaseModel):
     euribor_pct: Decimal = Field(ge=Decimal("-2"), le=Decimal("15"))
 
 
+# ---------------------------------------------------------------------------
+# 8. Official Macro Rates (BCE / INE) & AI Bank Negotiator (Zero-PII)
+# ---------------------------------------------------------------------------
+
+
+class RateHistoryPoint(BaseModel):
+    """One monthly historical point for Euribor 12M."""
+
+    period: str
+    value_pct: Decimal
+
+
+class MacroRateItem(BaseModel):
+    """Single macro reference rate record."""
+
+    rate_key: str
+    value_pct: Decimal
+    period_label: str
+    source: str
+    updated_at: str
+
+
+class MacroRatesSnapshot(BaseModel):
+    """Live official macro rates + 24-month Euribor history."""
+
+    euribor_12m: MacroRateItem
+    irav: MacroRateItem
+    ipc: MacroRateItem
+    euribor_history: list[RateHistoryPoint] = Field(default_factory=list)
+
+
+class NegotiationRequest(BaseModel):
+    """Input for FEIN Offer Audit + Zero-PII Bank Negotiation Email."""
+
+    bank_name: str = Field(default="tu entidad", max_length=80)
+    offer: MortgageSimRequest
+    competitor_tin_pct: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("20"))
+    competitor_name: str = Field(default="otra entidad", max_length=80)
+    lang: Literal["es", "en"] = "es"
+
+
+class NegotiationFinding(BaseModel):
+    """Deterministic financial leverage point found in the offer."""
+
+    category: Literal["vinculacion", "comision_apertura", "tipo_interes", "tae_gap"]
+    severity: Literal["high", "medium", "info"]
+    title: str
+    impact_eur: Decimal
+    detail: str
+
+
+class NegotiationResult(BaseModel):
+    """FEIN Audit findings + ready-to-send bank negotiation email."""
+
+    bank_name: str
+    tin_bonified_pct: Decimal
+    tae_real_pct: Decimal
+    monthly_payment: Decimal
+    total_negotiable_saving_eur: Decimal
+    findings: list[NegotiationFinding]
+    email_subject: str
+    email_body: str
+    ai_generated: bool = False
+    cached: bool = False
+
+
 class SavedScenarioCreate(BaseModel):
     """Create a saved simulation scenario."""
 

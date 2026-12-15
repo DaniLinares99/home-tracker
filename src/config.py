@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="")
     gemini_model: str = Field(default="gemini-2.5-flash-lite")
     gemini_daily_quota_per_user: int = Field(default=10)
+    gemini_negotiator_daily_quota: int = Field(default=5)
 
     google_client_id: str = Field(default="")
     google_client_secret: str = Field(default="")

@@ -39,6 +39,7 @@ from src.database import (
     UserSession,
 )
 from src.fein_parser import EncryptedPDFError, FeinParserError, parse_fein_pdf
+from src.macro_rates import get_macro_rates_snapshot, sync_official_macro_rates
 from src.models import (
     ActiveMortgageInput,
     ActiveMortgageSnapshot,
@@ -53,12 +54,15 @@ from src.models import (
     InvestorYieldRequest,
     InvestorYieldResult,
     LoginRequest,
+    MacroRatesSnapshot,
     MonitorAlertOut,
     MonitorEvaluationResult,
     MortgageCompareRequest,
     MortgageCompareResult,
     MortgageSimRequest,
     MortgageSimResult,
+    NegotiationRequest,
+    NegotiationResult,
     OffPlanRequest,
     OffPlanResult,
     PrePurchaseRequest,
@@ -86,6 +90,7 @@ from src.mortgage import (
     list_ccaa_catalog,
     simulate_mortgage,
 )
+from src.negotiator import generate_negotiation_package
 from src.report import generate_mortgage_excel, generate_mortgage_pdf
 from src.security import (
     create_session_token,
@@ -715,6 +720,19 @@ def create_app(
     def api_ccaa() -> list[dict[str, str]]:
         return list_ccaa_catalog()
 
+    @app.get("/api/v1/macro-rates", response_model=MacroRatesSnapshot)
+    def api_macro_rates(db: DbDep) -> MacroRatesSnapshot:
+        return get_macro_rates_snapshot(db, default_euribor=cfg.default_euribor)
+
+    @app.post("/api/v1/negotiate/email", response_model=NegotiationResult)
+    def api_negotiate_email(
+        payload: NegotiationRequest,
+        request: Request,
+    ) -> NegotiationResult:
+        ctx = resolve_optional_auth(request)
+        user_key = ctx.user_id if ctx else sha256_zero_pii(_client_ip(request), cfg.secret_key)
+        return generate_negotiation_package(payload, user_key=user_key, settings=cfg)
+
     @app.post("/api/v1/pre-purchase", response_model=PrePurchaseResult)
     def api_pre_purchase(payload: PrePurchaseRequest) -> PrePurchaseResult:
         try:
@@ -1206,6 +1224,28 @@ def create_app(
                 ),
             )
         return {"default_euribor_pct": str(cfg.default_euribor)}
+
+    @app.post("/api/v1/admin/sync-rates")
+    def admin_sync_macro_rates(
+        admin: AdminDep,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """Fetch latest official BCE Euribor 12M & INE IPC/IRAV rates (Admin only)."""
+        report = sync_official_macro_rates(db, fallback_euribor=cfg.default_euribor)
+        snapshot = get_macro_rates_snapshot(db, default_euribor=cfg.default_euribor)
+        cfg.default_euribor = snapshot.euribor_12m.value_pct
+        with db.session(tenant_user_id=admin.user_id) as session:
+            session.add(
+                AuditLog(
+                    user_id=admin.user_id,
+                    action="admin_sync_macro_rates",
+                    detail=", ".join(report["synced"])[:280] or "fallback",
+                ),
+            )
+        return {
+            "report": report,
+            "snapshot": snapshot.model_dump(mode="json"),
+        }
 
     # -----------------------------------------------------------------------
     # PWA Static Serving, /login, /register, /admin, /blog 302 & SPA Fallback

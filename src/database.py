@@ -225,6 +225,24 @@ class AuditLog(Base):
     )
 
 
+class MacroRate(Base):
+    """Official reference macro rates (BCE Euribor 12M, INE IRAV & IPC)."""
+
+    __tablename__ = "ht_macro_rates"
+
+    rate_key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    value_pct: Mapped[Decimal] = mapped_column(Numeric(7, 3), nullable=False)
+    period_label: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    source: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    history_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+
 def normalize_database_url(raw_url: str) -> str:
     """Normalize ``postgres://`` or ``postgresql://`` URLs to ``postgresql+psycopg://``."""
     url = raw_url.strip()

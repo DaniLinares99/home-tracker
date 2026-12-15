@@ -300,6 +300,17 @@
           <div class="panel">
             <div class="panel-header">
               <div>
+                <h2 class="panel-title">Evolución Oficial del Euríbor 12M (BCE) e IRAV (INE)</h2>
+                <p class="panel-sub" id="macro-sources-sub">Datos oficiales sincronizados automáticamente para tus cálculos.</p>
+              </div>
+              <span class="badge-green" id="irav-ref-badge">IRAV INE: 2,20 %</span>
+            </div>
+            <div class="chart-box" id="chart-euribor-history"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
                 <h2 class="panel-title">Test de Estrés de Euríbor (1,5 % – 5,0 %)</h2>
                 <p class="panel-sub">Curva de cuota mensual y umbrales Banco de España (30 % Ámbar / 35 % Rojo).</p>
               </div>
@@ -430,12 +441,14 @@
               </div>
               <div class="actions-bar">
                 <button class="btn btn-primary" type="submit">Comparar Ofertas</button>
+                <button class="btn" type="button" id="btn-negotiate-ai">✨ Auditar y redactar email al banco (IA)</button>
                 <button class="btn" type="button" id="btn-dl-pdf">📑 PDF</button>
                 <button class="btn" type="button" id="btn-dl-excel">📊 Excel (360 filas)</button>
                 <button class="btn" type="button" id="btn-copy-compare">📋 Copiar</button>
               </div>
             </form>
             <div id="compare-result" style="margin-top:1rem;"></div>
+            <div id="negotiator-result" style="margin-top:1rem;"></div>
             <div class="chart-box" id="chart-amort-curve" style="margin-top:1rem;"></div>
           </div>
         </section>
@@ -576,7 +589,10 @@
                 <h2 class="panel-title">👑 Panel de Administración Exclusivo</h2>
                 <p class="panel-sub" id="admin-sys-meta">Métricas en tiempo real, Euríbor de referencia y auditoría RGPD.</p>
               </div>
-              <button class="btn btn-sm" type="button" id="btn-refresh-admin">🔄 Actualizar</button>
+              <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" type="button" id="btn-sync-macro">🌐 Sincronizar BCE / INE</button>
+                <button class="btn btn-sm" type="button" id="btn-refresh-admin">🔄 Actualizar</button>
+              </div>
             </div>
             <div class="kpi-grid" id="admin-kpis"></div>
 

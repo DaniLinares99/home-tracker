@@ -81,6 +81,9 @@ const state = {
   deleteConfirmArmed: false,
   lastControlSummary: "",
   lastCompareSummary: "",
+  lastNegotiationEmail: "",
+  detectedBankName: "tu banco",
+  macroEuribor: "2.45",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -306,6 +309,117 @@ function renderBuyVsRentSvg(series) {
       <text x="${padL + 90}" y="14" fill="#60A5FA" font-size="11">■ Alquilar + Invertir</text>
     </svg>
   `;
+}
+
+function renderEuriborHistorySvg(points) {
+  const el = $("#chart-euribor-history");
+  if (!el || !points || !points.length) return;
+  const w = 640;
+  const h = 185;
+  const padL = 46;
+  const padR = 20;
+  const padT = 22;
+  const padB = 30;
+  const vals = points.map((p) => Number(p.value_pct));
+  const minV = Math.max(0, Math.min(...vals) - 0.35);
+  const maxV = Math.max(...vals) + 0.35;
+  const span = Math.max(0.2, maxV - minV);
+  const xStep = (w - padL - padR) / Math.max(1, points.length - 1);
+  const toY = (v) => h - padB - ((v - minV) / span) * (h - padT - padB);
+  const pts = points.map((p, i) => [padL + i * xStep, toY(Number(p.value_pct)), p]);
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const dots = pts
+    .map(([x, y, p], idx) => {
+      const showLabel = idx === 0 || idx === pts.length - 1 || idx % Math.max(1, Math.floor(pts.length / 4)) === 0;
+      return `
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#34D399" stroke="#0B1120" stroke-width="1.5">
+          <title>${p.period}: ${p.value_pct} %</title>
+        </circle>
+        ${showLabel ? `<text x="${x.toFixed(1)}" y="${h - 8}" fill="#94A3B8" font-size="10" text-anchor="middle">${p.period}</text>` : ""}
+        ${idx === pts.length - 1 ? `<text x="${(x - 4).toFixed(1)}" y="${(y - 10).toFixed(1)}" fill="#34D399" font-size="11" font-weight="700" text-anchor="end">${p.value_pct}%</text>` : ""}
+      `;
+    })
+    .join("");
+  el.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Evolución Euríbor 12M BCE">
+      <polyline fill="none" stroke="#10B981" stroke-width="3" points="${line}" />
+      ${dots}
+    </svg>
+  `;
+}
+
+async function loadMacroRates() {
+  try {
+    const data = await apiJson("/api/v1/macro-rates");
+    state.macroEuribor = data.euribor_12m.value_pct;
+    $("#euribor-ref-badge").textContent = `Euríbor 12M: ${data.euribor_12m.value_pct} % (${data.euribor_12m.period_label})`;
+    $("#irav-ref-badge").textContent = `IRAV INE: ${data.irav.value_pct} % · IPC: ${data.ipc.value_pct} %`;
+    $("#macro-sources-sub").textContent = `Fuente: ${data.euribor_12m.source} & ${data.irav.source}`;
+    if ($("#irav-rate")) $("#irav-rate").value = data.irav.value_pct;
+    renderEuriborHistorySvg(data.euribor_history);
+  } catch {
+    // Non-blocking fallback
+  }
+}
+
+async function runNegotiatorAI() {
+  const btn = $("#btn-negotiate-ai");
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ Auditando oferta...";
+  try {
+    const res = await apiJson("/api/v1/negotiate/email", {
+      method: "POST",
+      body: JSON.stringify({
+        bank_name: state.detectedBankName || "tu banco",
+        offer: buildCompareOfferPayload("a"),
+        competitor_tin_pct: $("#cmp-b-tin").value || null,
+        competitor_name: "Oferta B",
+        lang: state.lang,
+      }),
+    });
+    state.lastNegotiationEmail = `Asunto: ${res.email_subject}\n\n${res.email_body}`;
+    const modeBadge = res.cached
+      ? '<span class="badge-blue">Caché SHA-256 (0 tokens)</span>'
+      : res.ai_generated
+        ? '<span class="badge-green">✨ Redactado con Gemini Zero-PII</span>'
+        : '<span class="badge-amber">Plantilla determinista</span>';
+    const findingsHtml = (res.findings || [])
+      .map(
+        (f) =>
+          `<div class="alert-card ${f.severity === "high" ? "warning" : "info"}"><strong>${f.title}</strong> (${fmtEur(f.impact_eur)})<p style="margin:0.25rem 0 0;color:var(--muted);font-size:0.83rem;">${f.detail}</p></div>`
+      )
+      .join("");
+    $("#negotiator-result").innerHTML = `
+      <div class="panel" style="margin-bottom:0;border-color:var(--border-accent);">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">✉️ Auditoría FEIN y Email de Negociación Bancaria</h3>
+            <p class="panel-sub">Margen negociable detectado: <strong>${fmtEur(res.total_negotiable_saving_eur)}</strong></p>
+          </div>
+          ${modeBadge}
+        </div>
+        ${findingsHtml}
+        <div style="background:rgba(15,23,42,0.9);border:1px solid var(--border);border-radius:10px;padding:0.9rem;margin-top:0.75rem;">
+          <div style="font-size:0.82rem;color:var(--emerald-bright);font-weight:700;margin-bottom:0.4rem;">Asunto: ${res.email_subject}</div>
+          <pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:0.84rem;color:var(--text);line-height:1.55;">${res.email_body}</pre>
+        </div>
+        <div class="actions-bar">
+          <button class="btn btn-primary btn-sm" type="button" id="btn-copy-nego-email">📋 Copiar email para el banco</button>
+        </div>
+      </div>
+    `;
+    $("#btn-copy-nego-email").addEventListener("click", async () => {
+      await navigator.clipboard?.writeText(state.lastNegotiationEmail);
+      showToast("Email de negociación copiado al portapapeles");
+    });
+    showToast("Auditoría FEIN y email listos");
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevText;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -541,7 +655,7 @@ function buildCompareOfferPayload(prefix) {
     term_years: Number($("#cmp-years").value),
     modality: $(`#cmp-${prefix}-mod`).value,
     tin_base_pct: $(`#cmp-${prefix}-tin`).value,
-    euribor_pct: "2.45",
+    euribor_pct: state.macroEuribor || "2.45",
     spread_pct: "0.65",
     mixed_fixed_years: 10,
     vinculaciones: prefix === "a" ? buildSelectedVinculaciones() : [],
@@ -763,6 +877,7 @@ async function loadDemoMadrid() {
 
 async function boot() {
   await checkAuthFirst();
+  await loadMacroRates();
 
   // Populate 19 CCAA dropdown
   try {
@@ -890,6 +1005,22 @@ async function boot() {
   $("#btn-refresh-admin").addEventListener("click", () => {
     loadAdminOverview().catch((err) => showToast(err.message, true));
   });
+  $("#btn-sync-macro").addEventListener("click", async () => {
+    try {
+      showToast("Consultando BCE (Euríbor 12M) e INE (IPC/IRAV)...");
+      const res = await apiJson("/api/v1/admin/sync-rates", { method: "POST" });
+      await Promise.all([loadAdminOverview(), loadMacroRates()]);
+      const msg = res.report.synced.length
+        ? `Sincronizado: ${res.report.synced.join(" · ")}`
+        : "Sincronización completada con valores de respaldo";
+      showToast(msg);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  $("#btn-negotiate-ai").addEventListener("click", () => {
+    runNegotiatorAI();
+  });
   $("#form-admin-euribor").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -919,6 +1050,9 @@ async function boot() {
       if (!resp.ok) throw new Error(data.detail || "Error al leer FEIN");
       if (data.tin_pct) $("#cmp-a-tin").value = data.tin_pct;
       if (data.term_years) $("#cmp-years").value = data.term_years;
+      if (data.bank_detected && data.bank_detected !== "Desconocido") {
+        state.detectedBankName = data.bank_detected;
+      }
       $("#fein-result").innerHTML = `<div class="alert-card info"><strong>Banco: ${data.bank_detected}</strong> · Estado: ${data.status} · TIN: ${data.tin_pct ?? "revisar"} % · TAE: ${data.tae_pct ?? "revisar"} %</div>`;
       showToast("FEIN procesado en memoria (0 bytes guardados)");
     } catch (err) {
