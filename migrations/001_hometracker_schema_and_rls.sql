@@ -125,6 +125,8 @@ ALTER TABLE public.ht_user_profiles FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.ht_user_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ht_user_sessions FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE public.ht_login_attempts ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE public.ht_saved_scenarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ht_saved_scenarios FORCE ROW LEVEL SECURITY;
 
