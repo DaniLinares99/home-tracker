@@ -2,12 +2,21 @@
 
 Plataforma SaaS y PWA FinTech para España centrada en la gestión integral del ciclo de vida de una vivienda e hipoteca — desde el ahorro inicial (19 CCAA) y obra nueva sobre plano, pasando por el lector privado de PDFs FEIN en memoria RAM y comparador de ofertas, hasta el Centro de Control de Hipoteca Viva con Asistente IA de monitorización proactiva — complementada por Calculadoras Satélite SEO (Alquiler LAU/IRAV, Comprar vs. Alquilar y Modo Inversor IRPF).
 
+- **Landing + 24 Páginas SEO:** https://hometracker.es
+- **App + PWA (Modo Demo 1-clic):** https://app.hometracker.es/?demo=1
+- **Suite hermana:** [FiscalTracker](https://fiscaltracker.es)
+
+## Arquitectura en Producción (100 % Free Tier, 0,00 €/mes)
+- **Landing & SEO (`hometracker.es` / `www.hometracker.es`):** Cloudflare Workers Static Assets (`wrangler.jsonc` → `./landing`) + Cloudflare Web Analytics automático + Google Search Console (`sitemap.xml`).
+- **Backend API & PWA (`app.hometracker.es`):** Render Docker Web Service (`plan: free`, Frankfurt, Custom Domain directo CNAME + TLS ECDSA, `healthCheckPath: /health`) + UptimeRobot cada 5 min.
+- **Base de Datos:** Supabase PostgreSQL (`eu-central-1`, proyecto independiente `home-tracker`) con prefijo `ht_*`, RLS en todas las tablas y 0 warnings en Security Advisor.
+- **IA & Auth:** Gemini (`gemini-2.5-flash-lite`) en modo Zero-PII + Google OAuth 2.0 en producción + `scrypt` + CSRF estricto + RGPD Art. 17 y 20.
+
 ## Stack Técnico
 - **Backend:** Python 3.12 · FastAPI · Pydantic v2 (`pydantic-settings`) · SQLAlchemy 2.0 · `psycopg` v3.
 - **Precisión Financiera:** 100 % `decimal.Decimal` (`ROUND_HALF_UP`), cero `float` en cálculos monetarios.
 - **Frontend PWA:** Vanilla ES Modules + CSS puro en `pwa/` (cero Node.js), Design System *Tracker Suite*.
-- **Informes:** PDF (`fpdf2`) y Excel `.xlsx` (`openpyxl`) con cuadro de amortización completo mes a mes.
-- **Seguridad & RGPD:** `scrypt`, cookies `HttpOnly`/`Secure`/`SameSite=Lax`, rotación `jti`, rate limiting Zero-PII (SHA-256), CSRF estricto, CSP/HSTS, PostgreSQL RLS (`ht_*`) y derechos RGPD Art. 17 y Art. 20.
+- **Informes:** PDF (`fpdf2`) y Excel `.xlsx` (`openpyxl`) con cuadro de amortización completo mes a mes (360 filas).
 
 ## Arranque Rápido Local
 ```bash
