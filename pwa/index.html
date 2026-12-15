@@ -54,10 +54,6 @@
           </div>
         </div>
 
-        <button type="button" id="btn-auth-demo" class="auth-quick-btn">
-          <span>⚡</span><span data-i18n="auth_demo_btn">Probar Demo Interactiva (1 clic)</span>
-        </button>
-
         <a href="/api/v1/auth/google/start" id="btn-auth-google" class="auth-quick-btn">
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
@@ -85,6 +81,13 @@
           <div class="field" style="margin-bottom:0.5rem;">
             <label for="auth-password">Contraseña</label>
             <input id="auth-password" type="password" autocomplete="current-password" minlength="8" placeholder="Mínimo 8 caracteres" required />
+          </div>
+          <div class="field" id="auth-otp-wrap" style="display:none;margin-bottom:0.65rem;">
+            <label for="auth-otp">Código de verificación (6 dígitos en tu correo)</label>
+            <div style="display:flex;gap:0.5rem;align-items:center;">
+              <input id="auth-otp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456" style="flex:1;letter-spacing:0.18em;font-weight:700;text-align:center;" />
+              <button type="button" id="btn-send-otp" class="btn btn-sm" style="white-space:nowrap;">Enviar código</button>
+            </div>
           </div>
           <div class="checkbox-row" id="auth-rgpd-wrap" style="display:none;margin:0.5rem 0;">
             <label class="checkbox-item">
@@ -167,10 +170,8 @@
         <div class="topbar-left">
           <img class="topbar-logo-mobile" src="/icon.svg" alt="HomeTracker" />
           <h1 class="topbar-title" id="topbar-title" data-i18n="nav_control">Centro de Control + IA</h1>
-          <span class="badge-green" id="demo-badge" style="display:none;">DEMO</span>
         </div>
         <div class="topbar-actions">
-          <button id="btn-demo" class="btn btn-sm" type="button" title="Cargar caso Demo Madrid">⚡</button>
           <button id="btn-privacy" class="btn btn-sm" type="button" title="Modo Privacidad (tecla P)">👁️</button>
           <button id="btn-lang" class="btn btn-sm" type="button" title="Cambiar idioma ES/EN">ES</button>
           <button id="btn-account-top" class="btn btn-primary btn-sm" type="button" data-i18n="btn_login">Entrar</button>

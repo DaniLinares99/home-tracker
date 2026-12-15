@@ -3,7 +3,6 @@
 const I18N = {
   es: {
     auth_lead: "Control integral de tu compra de vivienda, comparativa privada de ofertas FEIN y monitorización proactiva de tu hipoteca viva con precisión Decimal.",
-    auth_demo_btn: "Probar Demo Interactiva (1 clic)",
     auth_google_btn: "Continuar con Google",
     tab_signin: "Iniciar Sesión",
     tab_signup: "Crear Cuenta",
@@ -38,7 +37,6 @@ const I18N = {
   },
   en: {
     auth_lead: "End-to-end Spain home purchase taxes, private RAM-only FEIN comparison and proactive AI monitoring of your active mortgage in pure Decimal.",
-    auth_demo_btn: "Try Interactive Demo (1 click)",
     auth_google_btn: "Continue with Google",
     tab_signin: "Sign In",
     tab_signup: "Create Account",
@@ -77,8 +75,10 @@ const state = {
   lang: "es",
   user: null,
   googleOauthEnabled: false,
+  emailVerificationRequired: false,
   isRegisterMode: false,
   deleteConfirmArmed: false,
+  adminDeleteConfirmId: null,
   lastControlSummary: "",
   lastCompareSummary: "",
   lastNegotiationEmail: "",
@@ -150,6 +150,11 @@ function updateAuthTabsUI() {
   $("#tab-signin").classList.toggle("active", !state.isRegisterMode);
   $("#tab-signup").classList.toggle("active", state.isRegisterMode);
   $("#auth-name-wrap").style.display = state.isRegisterMode ? "block" : "none";
+  const showOtp = state.isRegisterMode && state.emailVerificationRequired;
+  const otpWrap = $("#auth-otp-wrap");
+  if (otpWrap) otpWrap.style.display = showOtp ? "block" : "none";
+  const otpInput = $("#auth-otp");
+  if (otpInput) otpInput.required = showOtp;
   $("#auth-rgpd-wrap").style.display = state.isRegisterMode ? "flex" : "none";
   $("#btn-auth-screen-submit").textContent = state.isRegisterMode
     ? state.lang === "en" ? "Create my secure account" : "Crear mi cuenta segura"
@@ -479,19 +484,45 @@ async function loadAdminOverview() {
     <div class="kpi-card"><div class="kpi-label">Escenarios guardados</div><div class="kpi-value">${k.total_scenarios}</div><div class="kpi-sub">Euríbor ref: ${s.default_euribor_pct} %</div></div>
   `;
 
+  state.adminDeleteConfirmId = null;
   $("#admin-users-table").innerHTML = `
     <table>
-      <thead><tr><th>Email</th><th>Método</th><th>Hipotecas</th><th>Escenarios</th><th>Alta</th></tr></thead>
+      <thead><tr><th>Email</th><th>Método</th><th>Hipotecas</th><th>Escenarios</th><th>Alta</th><th>Acciones</th></tr></thead>
       <tbody>
         ${data.users
           .map(
             (u) =>
-              `<tr><td>${u.email}${u.is_admin ? ' <span class="badge-green">ADMIN</span>' : ""}</td><td>${u.auth_method}</td><td>${u.mortgages_count}</td><td>${u.scenarios_count}</td><td>${u.created_at.slice(0, 10)}</td></tr>`
+              `<tr><td>${u.email}${u.is_admin ? ' <span class="badge-green">ADMIN</span>' : ""}</td><td>${u.auth_method}</td><td>${u.mortgages_count}</td><td>${u.scenarios_count}</td><td>${u.created_at.slice(0, 10)}</td><td>${
+                u.is_admin
+                  ? '<span style="color:var(--muted);font-size:0.78rem;">Protegido</span>'
+                  : `<button class="btn btn-sm btn-danger" type="button" data-del-user="${u.id}" data-del-email="${u.email}">Eliminar</button>`
+              }</td></tr>`
           )
           .join("")}
       </tbody>
     </table>
   `;
+
+  $$("[data-del-user]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const uid = btn.dataset.delUser;
+      const email = btn.dataset.delEmail;
+      if (state.adminDeleteConfirmId !== uid) {
+        state.adminDeleteConfirmId = uid;
+        btn.textContent = "¿Confirmar?";
+        showToast(`Pulsa de nuevo '¿Confirmar?' para borrar a ${email} permanentemente`, true);
+        return;
+      }
+      try {
+        await apiJson(`/api/v1/admin/users/${uid}`, { method: "DELETE" });
+        state.adminDeleteConfirmId = null;
+        showToast(`Usuario ${email} eliminado`);
+        await loadAdminOverview();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  });
 
   $("#admin-audit-table").innerHTML = `
     <table>
@@ -849,30 +880,12 @@ async function checkAuthFirst() {
     const me = await apiJson("/api/v1/auth/me");
     state.user = me.authenticated ? me.user : null;
     state.googleOauthEnabled = Boolean(me.google_oauth_enabled);
+    state.emailVerificationRequired = Boolean(me.email_verification_required);
   } catch {
     state.user = null;
   }
   updateAuthUI();
-}
-
-async function loadDemoMadrid() {
-  showAppShell();
-  $("#demo-badge").style.display = "inline-flex";
-  $("#pp-price").value = "280000";
-  $("#pp-ccaa").value = "Madrid";
-  $("#am-label").value = "Demo Madrid (280.000 €)";
-  $("#am-capital").value = "224000";
-  $("#am-tin").value = "3.45";
-  $("#am-spread").value = "0.75";
-  $("#am-modality").value = "mixta";
-  $("#cmp-price").value = "280000";
-  $("#cmp-a-mod").value = "fija";
-  $("#cmp-a-tin").value = "2.95";
-  $("#cmp-b-mod").value = "mixta";
-  $("#cmp-b-tin").value = "2.10";
-  $("#ea-amount").value = "10000";
-  await Promise.all([evaluateControlCenter(), runPrePurchase(), runCompare(), runAmortization()]);
-  showToast("Modo Demo 1-clic cargado: Vivienda 280.000 € en Madrid");
+  updateAuthTabsUI();
 }
 
 async function boot() {
@@ -921,7 +934,30 @@ async function boot() {
     state.isRegisterMode = true;
     updateAuthTabsUI();
   });
-  $("#btn-auth-demo").addEventListener("click", () => loadDemoMadrid());
+  $("#btn-send-otp")?.addEventListener("click", async () => {
+    const email = $("#auth-email").value.trim();
+    if (!email || !email.includes("@")) {
+      showToast("Introduce primero un correo electrónico válido", true);
+      return;
+    }
+    const btn = $("#btn-send-otp");
+    const prev = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Enviando...";
+    try {
+      await apiJson("/api/v1/auth/send-verification-code", {
+        method: "POST",
+        body: JSON.stringify({ email, preferred_lang: state.lang }),
+      });
+      showToast("Código de 6 dígitos enviado a tu correo (caduca en 15 min)");
+      btn.textContent = "Reenviar";
+    } catch (err) {
+      showToast(err.message, true);
+      btn.textContent = prev;
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $("#btn-guest-enter").addEventListener("click", async () => {
     showAppShell();
     await evaluateControlCenter();
@@ -939,6 +975,7 @@ async function boot() {
               full_name: $("#auth-fullname").value,
               preferred_lang: state.lang,
               privacy_accepted: $("#auth-rgpd").checked,
+              verification_code: $("#auth-otp")?.value?.trim() || "",
             }
           : {}),
       };
@@ -955,7 +992,6 @@ async function boot() {
 
   $("#btn-privacy").addEventListener("click", togglePrivacy);
   $("#btn-lang").addEventListener("click", () => applyLang(state.lang === "es" ? "en" : "es"));
-  $("#btn-demo").addEventListener("click", loadDemoMadrid);
 
   document.addEventListener("keydown", (e) => {
     if (e.key.toLowerCase() === "p" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
@@ -1172,9 +1208,7 @@ async function boot() {
     showToast("No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo.", true);
   }
 
-  if (params.get("demo") === "1") {
-    await loadDemoMadrid();
-  } else if (state.user) {
+  if (state.user) {
     showAppShell();
     await Promise.all([evaluateControlCenter(), loadSavedMortgages()]);
     if (path === "/admin" && state.user.is_admin) {

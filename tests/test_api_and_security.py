@@ -317,3 +317,109 @@ def test_admin_access_control_and_google_oauth_callback(
     )
     assert r_eur.status_code == 200
     assert r_eur.json()["default_euribor_pct"] == "2.35"
+
+    # 5. Admin user deletion: non-admin 403, self-delete 400, delete normal user 200
+    normal_user_id = r_norm.json()["user"]["id"]
+    admin_user_id = me["user"]["id"]
+    assert (
+        normal_client.delete(
+            f"/api/v1/admin/users/{normal_user_id}",
+            headers={"Origin": ORIGIN},
+        ).status_code
+        == 403
+    )
+    assert (
+        admin_client.delete(
+            f"/api/v1/admin/users/{admin_user_id}",
+            headers={"Origin": ORIGIN},
+        ).status_code
+        == 400
+    )
+    r_del_u = admin_client.delete(
+        f"/api/v1/admin/users/{normal_user_id}",
+        headers={"Origin": ORIGIN},
+    )
+    assert r_del_u.status_code == 200
+    assert r_del_u.json()["deleted"] is True
+    assert admin_client.get("/api/v1/admin/overview").json()["kpis"]["total_users"] == 1
+
+
+def test_email_otp_verification_flow(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_file = tmp_path / "otp.db"
+    settings = Settings(
+        app_env="development",
+        secret_key="otp-secret-key-for-hometracker-suite-64-chars-long-1234567890",
+        database_url=f"sqlite:///{db_file.as_posix()}",
+        cors_origins_raw=ORIGIN,
+        require_email_verification=True,
+        resend_api_key="re_test_key",
+    )
+    app = create_app(settings=settings, db_manager=DatabaseManager(settings.database_url))
+    client = TestClient(app)
+
+    assert client.get("/api/v1/auth/me").json()["email_verification_required"] is True
+
+    sent_codes: list[str] = []
+
+    def _fake_send_otp(
+        *,
+        to_email: str,
+        code: str,
+        lang: str = "es",
+        settings: Settings | None = None,
+    ) -> bool:
+        assert to_email == "nuevo@example.es"
+        assert len(code) == 6 and code.isdigit()
+        assert lang == "es"
+        assert settings is not None
+        sent_codes.append(code)
+        return True
+
+    monkeypatch.setattr("src.api.main.send_verification_otp_email", _fake_send_otp)
+
+    # Register without code fails
+    r_missing = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "nuevo@example.es",
+            "password": "Password123!",
+            "privacy_accepted": True,
+        },
+    )
+    assert r_missing.status_code == 400
+
+    # Send 6-digit code
+    r_send = client.post(
+        "/api/v1/auth/send-verification-code",
+        json={"email": "nuevo@example.es", "preferred_lang": "es"},
+    )
+    assert r_send.status_code == 200
+    assert len(sent_codes) == 1
+
+    # Wrong code fails
+    r_wrong = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "nuevo@example.es",
+            "password": "Password123!",
+            "privacy_accepted": True,
+            "verification_code": "000000" if sent_codes[0] != "000000" else "999999",
+        },
+    )
+    assert r_wrong.status_code == 400
+
+    # Valid code succeeds
+    r_ok = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "nuevo@example.es",
+            "password": "Password123!",
+            "privacy_accepted": True,
+            "verification_code": sent_codes[0],
+        },
+    )
+    assert r_ok.status_code == 201
+    assert r_ok.json()["user"]["email"] == "nuevo@example.es"

@@ -243,6 +243,22 @@ class MacroRate(Base):
     )
 
 
+class EmailVerification(Base):
+    """Short-lived 6-digit OTP email verification hashes (``ht_email_verifications``)."""
+
+    __tablename__ = "ht_email_verifications"
+
+    email: Mapped[str] = mapped_column(String(255), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+
 def normalize_database_url(raw_url: str) -> str:
     """Normalize ``postgres://`` or ``postgresql://`` URLs to ``postgresql+psycopg://``."""
     url = raw_url.strip()

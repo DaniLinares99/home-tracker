@@ -32,6 +32,7 @@ from src.database import (
     ActiveMortgage,
     AuditLog,
     DatabaseManager,
+    EmailVerification,
     LoginAttempt,
     MonitorAlert,
     SavedScenario,
@@ -40,6 +41,7 @@ from src.database import (
 )
 from src.fein_parser import EncryptedPDFError, FeinParserError, parse_fein_pdf
 from src.macro_rates import get_macro_rates_snapshot, sync_official_macro_rates
+from src.mailer import send_verification_otp_email
 from src.models import (
     ActiveMortgageInput,
     ActiveMortgageSnapshot,
@@ -72,6 +74,7 @@ from src.models import (
     RentalUpdateResult,
     SavedScenarioCreate,
     SavedScenarioOut,
+    SendVerificationCodeRequest,
     SubrogationRequest,
     SubrogationResult,
     UserProfileOut,
@@ -284,6 +287,7 @@ def create_app(
                 "authenticated": False,
                 "user": None,
                 "google_oauth_enabled": cfg.google_oauth_enabled,
+                "email_verification_required": cfg.email_verification_required,
             }
         return {
             "authenticated": True,
@@ -297,7 +301,82 @@ def create_app(
                 is_admin=ctx.is_admin,
             ).model_dump(),
             "google_oauth_enabled": cfg.google_oauth_enabled,
+            "email_verification_required": cfg.email_verification_required,
         }
+
+    @app.post("/api/v1/auth/send-verification-code")
+    def auth_send_verification_code(
+        payload: SendVerificationCodeRequest,
+        request: Request,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """Generate a 6-digit OTP, store its SHA-256 hash (15m TTL) and email via Resend."""
+        normalized_email = str(payload.email).strip().lower()
+        ip_addr = _client_ip(request)
+        rate_hash = sha256_zero_pii(f"otp|{normalized_email}|{ip_addr}", cfg.secret_key)
+        window_start = datetime.now(UTC) - timedelta(seconds=cfg.rate_limit_window_seconds)
+
+        with db.session() as session:
+            existing_user = session.execute(
+                select(UserProfile).where(UserProfile.email == normalized_email),
+            ).scalar_one_or_none()
+            if existing_user is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Ya existe una cuenta registrada con este correo.",
+                )
+            recent_sends = session.execute(
+                select(func.count(LoginAttempt.id)).where(
+                    LoginAttempt.subject_hash == rate_hash,
+                    LoginAttempt.attempted_at >= window_start,
+                ),
+            ).scalar_one()
+            if recent_sends >= 5:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Demasiados envíos de código. Espera unos minutos.",
+                )
+
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            code_hash = sha256_zero_pii(f"otp:{normalized_email}:{code}", cfg.secret_key)
+            now = datetime.now(UTC)
+            expires_at = now + timedelta(minutes=15)
+
+            existing_otp = session.execute(
+                select(EmailVerification).where(EmailVerification.email == normalized_email),
+            ).scalar_one_or_none()
+            if existing_otp is None:
+                session.add(
+                    EmailVerification(
+                        email=normalized_email,
+                        code_hash=code_hash,
+                        expires_at=expires_at,
+                        attempts=0,
+                        created_at=now,
+                    ),
+                )
+            else:
+                existing_otp.code_hash = code_hash
+                existing_otp.expires_at = expires_at
+                existing_otp.attempts = 0
+                existing_otp.created_at = now
+            session.add(LoginAttempt(subject_hash=rate_hash, succeeded=True))
+
+        delivered = send_verification_otp_email(
+            to_email=normalized_email,
+            code=code,
+            lang=payload.preferred_lang,
+            settings=cfg,
+        )
+        if cfg.resend_enabled and not delivered:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=(
+                    "No se pudo enviar el correo de verificación. "
+                    "Revisa tu dirección e inténtalo de nuevo."
+                ),
+            )
+        return {"sent": True, "expires_in_minutes": 15}
 
     @app.post("/api/v1/auth/register", status_code=status.HTTP_201_CREATED)
     def auth_register(
@@ -323,6 +402,7 @@ def create_app(
         )
         ua_hash = sha256_zero_pii(request.headers.get("user-agent", ""), cfg.secret_key)
 
+        otp_error: str | None = None
         with db.session() as session:
             existing = session.execute(
                 select(UserProfile).where(UserProfile.email == normalized_email),
@@ -332,27 +412,63 @@ def create_app(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Ya existe una cuenta registrada con este correo.",
                 )
-            user = UserProfile(
-                id=user_id,
-                email=normalized_email,
-                password_hash=hash_password(payload.password),
-                full_name=payload.full_name.strip(),
-                preferred_lang=payload.preferred_lang,
-                privacy_accepted=True,
-                privacy_accepted_at=now,
-            )
-            session.add(user)
-            session.flush()
-            session.add(
-                UserSession(
-                    jti=jti,
-                    user_id=user_id,
-                    expires_at=expires_at,
-                    revoked=False,
-                    user_agent_hash=ua_hash,
-                ),
-            )
-            session.add(AuditLog(user_id=user_id, action="register", detail="rgpd_consent=true"))
+
+            if cfg.email_verification_required:
+                provided_code = payload.verification_code.strip()
+                otp_row = session.execute(
+                    select(EmailVerification).where(
+                        EmailVerification.email == normalized_email,
+                    ),
+                ).scalar_one_or_none()
+                if not provided_code or otp_row is None:
+                    otp_error = (
+                        "Debes solicitar e introducir el código de 6 dígitos enviado a tu correo."
+                    )
+                else:
+                    exp = otp_row.expires_at
+                    if exp.tzinfo is None:
+                        exp = exp.replace(tzinfo=UTC)
+                    expected_hash = sha256_zero_pii(
+                        f"otp:{normalized_email}:{provided_code}",
+                        cfg.secret_key,
+                    )
+                    if exp <= now:
+                        otp_error = "El código de verificación ha caducado. Solicita uno nuevo."
+                    elif otp_row.attempts >= 5:
+                        otp_error = "Demasiados intentos con este código. Solicita uno nuevo."
+                    elif not hmac.compare_digest(otp_row.code_hash, expected_hash):
+                        otp_row.attempts += 1
+                        otp_error = "Código de verificación incorrecto."
+                    else:
+                        session.delete(otp_row)
+
+            if otp_error is None:
+                user = UserProfile(
+                    id=user_id,
+                    email=normalized_email,
+                    password_hash=hash_password(payload.password),
+                    full_name=payload.full_name.strip(),
+                    preferred_lang=payload.preferred_lang,
+                    privacy_accepted=True,
+                    privacy_accepted_at=now,
+                )
+                session.add(user)
+                session.flush()
+                session.add(
+                    UserSession(
+                        jti=jti,
+                        user_id=user_id,
+                        expires_at=expires_at,
+                        revoked=False,
+                        user_agent_hash=ua_hash,
+                    ),
+                )
+                session.add(
+                    AuditLog(user_id=user_id, action="register", detail="rgpd_consent=true")
+                )
+
+        if otp_error is not None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=otp_error)
 
         _set_session_cookie(response, token, cfg)
         return {
@@ -1246,6 +1362,46 @@ def create_app(
             "report": report,
             "snapshot": snapshot.model_dump(mode="json"),
         }
+
+    @app.delete("/api/v1/admin/users/{target_user_id}")
+    def admin_delete_user(
+        target_user_id: str,
+        admin: AdminDep,
+        db: DbDep,
+    ) -> dict[str, Any]:
+        """Cascade-delete a user account from the Admin Dashboard (cannot self-delete)."""
+        if target_user_id == admin.user_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No puedes eliminar tu propia cuenta desde el panel de administración.",
+            )
+        with db.session() as session:
+            target = session.execute(
+                select(UserProfile).where(UserProfile.id == target_user_id),
+            ).scalar_one_or_none()
+            if target is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Usuario no encontrado.",
+                )
+            target_email = target.email
+            session.execute(delete(MonitorAlert).where(MonitorAlert.user_id == target_user_id))
+            session.execute(delete(ActiveMortgage).where(ActiveMortgage.user_id == target_user_id))
+            session.execute(delete(SavedScenario).where(SavedScenario.user_id == target_user_id))
+            session.execute(delete(UserSession).where(UserSession.user_id == target_user_id))
+            session.execute(
+                delete(EmailVerification).where(EmailVerification.email == target_email),
+            )
+            session.execute(delete(AuditLog).where(AuditLog.user_id == target_user_id))
+            session.execute(delete(UserProfile).where(UserProfile.id == target_user_id))
+            session.add(
+                AuditLog(
+                    user_id=admin.user_id,
+                    action="admin_delete_user",
+                    detail=f"deleted={target_user_id}",
+                ),
+            )
+        return {"deleted": True, "user_id": target_user_id}
 
     # -----------------------------------------------------------------------
     # PWA Static Serving, /login, /register, /admin, /blog 302 & SPA Fallback

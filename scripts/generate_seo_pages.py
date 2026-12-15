@@ -142,7 +142,7 @@ def _page_shell(title: str, description: str, canonical: str, body_html: str) ->
         '      <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">\n'
         '        <a href="https://app.hometracker.es/login">Iniciar Sesión</a>\n'
         '        <a class="cta" style="margin-top:0;padding:.48rem .95rem;font-size:.85rem;" '
-        'href="https://app.hometracker.es/?demo=1">Probar Demo →</a>\n'
+        'href="https://app.hometracker.es/register">Crear cuenta →</a>\n'
         "      </div>\n"
         "    </nav>\n"
         f"    {body_html}\n"
@@ -205,7 +205,7 @@ def _render_regional_page(rule: RegionalTaxRule) -> str:
         "<table><thead><tr><th>Precio</th><th>Impuestos</th><th>Total Impuestos</th>"
         "<th>Notaría y Gastos</th><th>Ahorro Inicial Total</th></tr></thead>\n"
         f"<tbody>{''.join(rows_on)}</tbody></table>\n"
-        '<a class="cta" href="https://app.hometracker.es/?demo=1">'
+        '<a class="cta" href="https://app.hometracker.es/register">'
         f"Simular mi compra exacta en {safe_name}</a>"
     )
     return _page_shell(
@@ -245,7 +245,7 @@ def _generate_pillar_pages(output_dir: Path) -> list[str]:
         f"{_fmt_eur(amort.reduce_payment.net_savings)} netos y tu cuota baja a "
         f"{_fmt_eur(amort.reduce_payment.new_monthly_payment)}/mes.</p>"
         "</div>"
-        '<a class="cta" href="https://app.hometracker.es/?demo=1">'
+        '<a class="cta" href="https://app.hometracker.es/register">'
         "Abrir Simulador de Amortización</a>"
     )
     (p1_dir / "index.html").write_text(
@@ -355,7 +355,7 @@ def _generate_pillar_pages(output_dir: Path) -> list[str]:
         f"<p><strong>Mes de Break-Even:</strong> {sub.break_even_months} meses · "
         f"<strong>Ahorro neto:</strong> {_fmt_eur(sub.total_net_saving)}</p>"
         "</div>"
-        '<a class="cta" href="https://app.hometracker.es/?demo=1">Calcular mi Subrogación</a>'
+        '<a class="cta" href="https://app.hometracker.es/register">Calcular mi Subrogación</a>'
     )
     (p4_dir / "index.html").write_text(
         _page_shell(

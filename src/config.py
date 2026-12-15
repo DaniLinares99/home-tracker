@@ -47,6 +47,10 @@ class Settings(BaseSettings):
         alias="ADMIN_EMAILS",
     )
 
+    resend_api_key: str = Field(default="")
+    email_from: str = Field(default="HomeTracker <no-reply@hometracker.es>")
+    require_email_verification: bool | None = Field(default=None)
+
     session_ttl_hours: int = Field(default=168)
     session_cookie_name: str = Field(default="ht_session")
     rate_limit_max_attempts: int = Field(default=10)
@@ -76,6 +80,18 @@ class Settings(BaseSettings):
     def admin_emails(self) -> set[str]:
         """Parse comma-separated admin email allowlist."""
         return {e.strip().lower() for e in self.admin_emails_raw.split(",") if e.strip()}
+
+    @property
+    def resend_enabled(self) -> bool:
+        """Return True when Resend transactional email API key is configured."""
+        return bool(self.resend_api_key.strip())
+
+    @property
+    def email_verification_required(self) -> bool:
+        """Require 6-digit OTP on email registration when Resend is configured or forced."""
+        if self.require_email_verification is not None:
+            return self.require_email_verification
+        return self.resend_enabled
 
 
 @lru_cache(maxsize=1)

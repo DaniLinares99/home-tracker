@@ -572,6 +572,13 @@ class InvestorYieldResult(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+class SendVerificationCodeRequest(BaseModel):
+    """Request a 6-digit email verification code before account creation."""
+
+    email: EmailStr
+    preferred_lang: Literal["es", "en"] = "es"
+
+
 class RegisterRequest(BaseModel):
     """User registration payload with mandatory GDPR privacy consent."""
 
@@ -580,6 +587,7 @@ class RegisterRequest(BaseModel):
     full_name: str = Field(default="", max_length=120)
     preferred_lang: Literal["es", "en"] = "es"
     privacy_accepted: bool
+    verification_code: str = Field(default="", max_length=12)
 
 
 class LoginRequest(BaseModel):
