@@ -3,14 +3,14 @@
 Plataforma SaaS y PWA FinTech para España centrada en la gestión integral del ciclo de vida de una vivienda e hipoteca — desde el ahorro inicial (19 CCAA) y obra nueva sobre plano, pasando por el lector privado de PDFs FEIN en memoria RAM y comparador de ofertas, hasta el Centro de Control de Hipoteca Viva con Asistente IA de monitorización proactiva — complementada por Calculadoras Satélite SEO (Alquiler LAU/IRAV, Comprar vs. Alquilar y Modo Inversor IRPF).
 
 - **Landing + 24 Páginas SEO:** https://hometracker.es
-- **App + PWA (Modo Demo 1-clic):** https://app.hometracker.es/?demo=1
+- **App + PWA:** https://app.hometracker.es
 - **Suite hermana:** [FiscalTracker](https://fiscaltracker.es)
 
 ## Arquitectura en Producción (100 % Free Tier, 0,00 €/mes)
 - **Landing & SEO (`hometracker.es` / `www.hometracker.es`):** Cloudflare Workers Static Assets (`wrangler.jsonc` → `./landing`) + Cloudflare Web Analytics automático + Google Search Console (`sitemap.xml`).
 - **Backend API & PWA (`app.hometracker.es`):** Render Docker Web Service (`plan: free`, Frankfurt, Custom Domain directo CNAME + TLS ECDSA, `healthCheckPath: /health`) + UptimeRobot cada 5 min.
-- **Base de Datos:** Supabase PostgreSQL (`eu-central-1`, proyecto independiente `home-tracker`) con prefijo `ht_*`, RLS en todas las tablas y 0 warnings en Security Advisor.
-- **IA & Auth:** Gemini (`gemini-2.5-flash-lite`) en modo Zero-PII + Google OAuth 2.0 en producción + `scrypt` + CSRF estricto + RGPD Art. 17 y 20.
+- **Base de Datos:** Supabase PostgreSQL (`eu-central-1`, proyecto independiente `home-tracker`) con prefijo `ht_*`, RLS en todas las tablas y 0 avisos en Security Advisor.
+- **IA, Auth & Seguridad:** Gemini (`gemini-2.5-flash-lite`) Zero-PII con caché SHA-256 (Monitor IA + Auditor FEIN & Negociador Bancario) · sincronización diaria BCE/INE (Euríbor 12M, IPC, IRAV) vía GitHub Actions · Google OAuth 2.0 · verificación de correo por código de 6 dígitos (OTP) vía Resend · página de Seguridad, Guía contextual `?`, Visita Guiada interactiva y Panel Admin exclusivo.
 
 ## Stack Técnico
 - **Backend:** Python 3.12 · FastAPI · Pydantic v2 (`pydantic-settings`) · SQLAlchemy 2.0 · `psycopg` v3.
