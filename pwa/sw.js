@@ -1,4 +1,4 @@
-const CACHE_NAME = "hometracker-v7";
+const CACHE_NAME = "hometracker-v8";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

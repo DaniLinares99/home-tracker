@@ -210,6 +210,23 @@ function applyLang(lang) {
     const key = el.getAttribute("data-i18n");
     if (dict[key]) el.textContent = dict[key];
   });
+  updateDashHero();
+}
+
+function updateDashHero() {
+  const titleEl = $("#dash-hero-title");
+  const subEl = $("#dash-hero-sub");
+  if (!titleEl || !subEl) return;
+  const ccaa = localStorage.getItem("ht_default_ccaa") || $("#pp-ccaa")?.value || "Madrid";
+  const rawName = (state.user?.full_name || "").trim();
+  const firstName = rawName ? rawName.split(/\s+/)[0] : state.user?.email ? state.user.email.split("@")[0] : "";
+  if (state.lang === "en") {
+    titleEl.textContent = firstName ? `Hello, ${firstName}` : "Welcome to HomeTracker";
+    subEl.textContent = `Spain Mortgage Copilot · ${ccaa}`;
+  } else {
+    titleEl.textContent = firstName ? `Hola, ${firstName}` : "Bienvenido a HomeTracker";
+    subEl.textContent = `Copiloto hipotecario · ${ccaa}`;
+  }
 }
 
 function showAuthScreen(registerMode = false) {
@@ -1052,6 +1069,7 @@ function updateAuthUI() {
   }
 
   $("#btn-auth-google").style.display = state.googleOauthEnabled ? "flex" : "none";
+  updateDashHero();
 }
 
 function openHelpPopover(topicKey) {
