@@ -147,7 +147,7 @@ def _page_shell(title: str, description: str, canonical: str, body_html: str) ->
         "    </nav>\n"
         f"    {body_html}\n"
         "    <footer>\n"
-        '      HomeTracker · Tracker FinTech Suite · <a href="/privacidad.html">'
+        '      HomeTracker · Tracker FinTech Suite · <a href="/privacidad">'
         'Privacidad RGPD</a> · <a href="https://fiscaltracker.es">FiscalTracker</a>\n'
         "    </footer>\n"
         "  </div>\n"
@@ -419,8 +419,8 @@ def generate_all_seo_pages(output_dir: Path | None = None) -> list[str]:
     urls: list[str] = [
         f"{BASE_URL}/",
         f"{BASE_URL}/en/",
-        f"{BASE_URL}/privacidad.html",
-        f"{BASE_URL}/en/privacy.html",
+        f"{BASE_URL}/privacidad",
+        f"{BASE_URL}/en/privacy",
     ]
 
     # 19 Regional CCAA pages
