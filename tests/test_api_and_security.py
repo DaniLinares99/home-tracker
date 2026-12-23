@@ -44,6 +44,11 @@ def test_health_head_get_headers_and_spa_routes(client: TestClient) -> None:
         r_head = client.head(path)
         assert r_head.status_code == 200
 
+    r_db_get = client.get("/health/db")
+    assert r_db_get.status_code == 200
+    assert r_db_get.json() == {"status": "ok", "service": "hometracker", "db": "ok"}
+    assert client.head("/health/db").status_code == 200
+
     assert client.get("/").status_code == 200
     assert client.head("/").status_code == 200
     assert client.get("/login").status_code == 200

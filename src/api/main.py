@@ -17,7 +17,7 @@ import httpx
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 
 from src.ai_monitor import evaluate_active_mortgage
 from src.api.deps import (
@@ -340,6 +340,20 @@ def create_app(
     @app.api_route("/_stcore/health", methods=["GET", "HEAD"], include_in_schema=False)
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": "hometracker"}
+
+    @app.api_route("/health/db", methods=["GET", "HEAD"], include_in_schema=False)
+    def health_db(db: DbDep) -> dict[str, str]:
+        """Lightweight read-only DB keepalive check (SELECT 1)."""
+        try:
+            with db.session() as session:
+                session.execute(text("SELECT 1")).scalar_one()
+        except Exception as exc:
+            logger.warning("Database health check failed: %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database unavailable.",
+            ) from exc
+        return {"status": "ok", "service": "hometracker", "db": "ok"}
 
     # -----------------------------------------------------------------------
     # Authentication & RGPD (Art. 17 & Art. 20)

@@ -1,0 +1,14 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Every 3 days at 06:00 UTC to prevent Supabase Free 7-day inactivity pause
+    - cron: "0 6 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping-db:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping HomeTracker DB health endpoint
+        run: curl -fsS --retry 2 --retry-delay 10 --max-time 45 https://app.hometracker.es/health/db
