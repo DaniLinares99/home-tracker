@@ -367,9 +367,9 @@
           <a class="btn btn-lg" href="https://app.hometracker.es/login">Iniciar Sesión</a>
         </div>
         <div class="trust-row">
-          <span>🔒 PDFs FEIN 100 % en RAM</span>
-          <span>🧮 0 <code>float</code> en cálculos</span>
-          <span>🇪🇸 Ley 5/2019 LCCI y LAU</span>
+          <span>✅ 100 % Gratis</span>
+          <span>🔒 FEIN analizada en RAM sin guardar PDFs</span>
+          <span>🇪🇺 Datos cifrados en la UE</span>
         </div>
       </div>
 
@@ -387,6 +387,64 @@
         <div class="mini-alert">
           <strong>🤖 Alerta IA · Subrogación rentable (&lt; 36 meses)</strong>
           <span>Bajar tu TIN actual al tipo fijo de referencia ahorra 114 €/mes y amortizas los gastos de cambio en 14 meses.</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="calculadora-rapida" class="block" style="padding-top:1.25rem;">
+      <div class="preview-card" aria-label="Mini-calculadora instantánea de hipoteca">
+        <div class="preview-top">
+          <div>
+            <strong style="font-size:1.05rem;">🧮 Mini-Calculadora Instantánea (sin registro)</strong>
+            <div style="font-size:0.82rem;color:var(--muted);">Estima en 3 segundos tu cuota mensual y el ahorro inicial real (20 % entrada + ITP + gastos).</div>
+          </div>
+          <span class="pill-green">19 CCAA · 2,65 % TIN ref.</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.75rem;margin-bottom:0.95rem;">
+          <label style="display:block;font-size:0.78rem;color:var(--muted);">
+            Precio vivienda (€)
+            <input id="mc-price" type="number" min="40000" max="3000000" step="5000" value="280000" style="width:100%;margin-top:0.3rem;padding:0.6rem 0.75rem;border-radius:10px;border:1px solid var(--border);background:rgba(15,23,42,0.92);color:var(--text);font-size:0.95rem;" />
+          </label>
+          <label style="display:block;font-size:0.78rem;color:var(--muted);">
+            Comunidad Autónoma (ITP)
+            <select id="mc-ccaa" style="width:100%;margin-top:0.3rem;padding:0.6rem 0.75rem;border-radius:10px;border:1px solid var(--border);background:rgba(15,23,42,0.92);color:var(--text);font-size:0.95rem;">
+              <option value="6" selected>Madrid (6 %)</option>
+              <option value="10">Cataluña (10 %)</option>
+              <option value="7">Andalucía (7 %)</option>
+              <option value="10">C. Valenciana (10 %)</option>
+              <option value="4">País Vasco (4 %)</option>
+              <option value="8">Galicia (8 %)</option>
+              <option value="6.5">Canarias (6,5 %)</option>
+              <option value="8">Baleares (8 %)</option>
+              <option value="8">Aragón (8 %)</option>
+              <option value="8">Asturias (8 %)</option>
+              <option value="9">Cantabria (9 %)</option>
+              <option value="8">Castilla y León (8 %)</option>
+              <option value="9">Castilla-La Mancha (9 %)</option>
+              <option value="8">Extremadura (8 %)</option>
+              <option value="7">La Rioja (7 %)</option>
+              <option value="6">Navarra (6 %)</option>
+              <option value="8">Región de Murcia (8 %)</option>
+              <option value="6">Ceuta / Melilla (6 %)</option>
+            </select>
+          </label>
+          <label style="display:block;font-size:0.78rem;color:var(--muted);">
+            Plazo (años)
+            <select id="mc-years" style="width:100%;margin-top:0.3rem;padding:0.6rem 0.75rem;border-radius:10px;border:1px solid var(--border);background:rgba(15,23,42,0.92);color:var(--text);font-size:0.95rem;">
+              <option value="15">15 años</option>
+              <option value="20">20 años</option>
+              <option value="25">25 años</option>
+              <option value="30" selected>30 años</option>
+            </select>
+          </label>
+        </div>
+        <div class="mini-kpis" style="margin-bottom:0.85rem;">
+          <div class="mini-kpi"><small>Cuota mensual estimada (80 % LTV)</small><strong id="mc-payment" style="color:var(--emerald-bright);">902,60 €/mes</strong></div>
+          <div class="mini-kpi"><small>Ahorro inicial necesario (entrada + ITP + gastos)</small><strong id="mc-savings">75.300 €</strong></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+          <span style="font-size:0.8rem;color:var(--muted);" id="mc-breakdown">Hipoteca: 224.000 € · Entrada 20 %: 56.000 € · ITP + gastos est.: 19.300 €</span>
+          <a class="btn btn-primary" href="https://app.hometracker.es/register">Calcular al céntimo en la App →</a>
         </div>
       </div>
     </section>
@@ -510,6 +568,7 @@
         <span>© 2026 HomeTracker · Tracker FinTech Suite</span>
       </div>
       <div>
+        <a href="mailto:soporte@hometracker.es">soporte@hometracker.es</a> ·
         <a href="/privacidad">Privacidad RGPD</a> ·
         <a href="/en/">English</a> ·
         <a href="https://app.hometracker.es/login">Iniciar Sesión</a> ·
@@ -517,5 +576,32 @@
       </div>
     </footer>
   </main>
+  <script>
+    (function () {
+      const fmt = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+      const fmt2 = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
+      const priceEl = document.getElementById("mc-price");
+      const ccaaEl = document.getElementById("mc-ccaa");
+      const yearsEl = document.getElementById("mc-years");
+      function recalc() {
+        const price = Math.max(40000, Number(priceEl.value) || 280000);
+        const itpPct = Number(ccaaEl.value) || 6;
+        const years = Number(yearsEl.value) || 30;
+        const loan = price * 0.8;
+        const r = 0.0265 / 12;
+        const n = years * 12;
+        const payment = loan * (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
+        const down = price * 0.2;
+        const taxAndFees = price * (itpPct / 100) + 2500;
+        const totalSavings = down + taxAndFees;
+        document.getElementById("mc-payment").textContent = fmt2.format(payment) + "/mes";
+        document.getElementById("mc-savings").textContent = fmt.format(totalSavings);
+        document.getElementById("mc-breakdown").textContent =
+          "Hipoteca: " + fmt.format(loan) + " · Entrada 20 %: " + fmt.format(down) + " · ITP + gastos est.: " + fmt.format(taxAndFees);
+      }
+      [priceEl, ccaaEl, yearsEl].forEach((el) => el && el.addEventListener("input", recalc));
+      recalc();
+    })();
+  </script>
 </body>
 </html>

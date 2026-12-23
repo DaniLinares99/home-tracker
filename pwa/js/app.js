@@ -1445,7 +1445,23 @@ async function boot() {
     }
   });
 
-  // Copy & Export buttons
+  // Copy, Zero-PII Share & Export buttons
+  $("#btn-share-zero-pii")?.addEventListener("click", async () => {
+    const ccaa = localStorage.getItem("ht_default_ccaa") || $("#pp-ccaa")?.value || "España";
+    const effort = $("#kpi-live-effort")?.textContent || "—";
+    const tin = $("#kpi-live-tin")?.textContent || "";
+    const text = `🏠 He simulado mi hipoteca en HomeTracker (${ccaa} · ${tin} · Esfuerzo BdE: ${effort}). 100 % gratis, sin guardar PDFs FEIN y en Decimal: https://hometracker.es`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "HomeTracker — Copiloto Hipotecario", text, url: "https://hometracker.es" });
+        return;
+      } catch {
+        // Fallback to clipboard if user cancels or share unsupported
+      }
+    }
+    await navigator.clipboard?.writeText(text);
+    showToast("Resumen anónimo (sin PII) copiado con enlace a hometracker.es");
+  });
   $("#btn-copy-control").addEventListener("click", async () => {
     await navigator.clipboard?.writeText(state.lastControlSummary || "HomeTracker");
     showToast("Resumen copiado al portapapeles");

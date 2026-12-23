@@ -4,6 +4,7 @@ Plataforma SaaS y PWA FinTech para España centrada en la gestión integral del 
 
 - **Landing + 24 Páginas SEO:** https://hometracker.es
 - **App + PWA:** https://app.hometracker.es
+- **Soporte oficial:** soporte@hometracker.es
 - **Suite hermana:** [FiscalTracker](https://fiscaltracker.es)
 
 ## Arquitectura en Producción (100 % Free Tier, 0,00 €/mes)

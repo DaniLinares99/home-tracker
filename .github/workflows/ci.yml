@@ -44,4 +44,4 @@ jobs:
         run: |
           pip install pip-audit
           # CVE-2026-137940 (pillow 13.0.0 ImageMath TIFF DoS): no fix released yet & unreachable in HomeTracker
-          pip-audit -r requirements.txt --strict --ignore-vuln CVE-2026-137940
+          pip-audit -r requirements.txt --strict --desc --ignore-vuln CVE-2026-137940
